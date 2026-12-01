@@ -5,11 +5,15 @@ namespace App\Services;
 use App\Models\Alumni;
 use App\Models\AlumniCategory;
 use App\Models\AlumniYear;
+use App\Models\AnnualDueWaiver;
 use App\Models\FeeTemplate;
 use App\Models\FeeType;
+use App\Models\PaymentAttempt;
 use App\Models\PaymentStructure;
 use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -75,7 +79,7 @@ class AlumniDuesService
             return collect();
         }
 
-        if ($annualTemplate->isPaidByAlumni($alumni)) {
+        if ($annualTemplate->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $annualTemplate)) {
             return collect();
         }
 
@@ -462,7 +466,7 @@ class AlumniDuesService
         }
 
         $template = $year->annualDueTemplate();
-        if (!$template || ! $template->isValid() || $template->isPaidByAlumni($alumni)) {
+        if (! $template || ! $template->isValid() || $template->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $template)) {
             return null;
         }
 
@@ -494,7 +498,7 @@ class AlumniDuesService
                         continue;
                     }
 
-                    if ($template->isPaidByAlumni($alumni)) {
+                    if ($template->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $template)) {
                         continue;
                     }
 
@@ -604,6 +608,78 @@ class AlumniDuesService
         }
 
         return AlumniYear::where('is_active', true)->first();
+    }
+
+    public function annualDueIsWaived(Alumni $alumni, FeeTemplate $template): bool
+    {
+        return AnnualDueWaiver::query()
+            ->where('alumni_id', $alumni->id)
+            ->where('fee_template_id', $template->id)
+            ->exists();
+    }
+
+    /**
+     * Drop a pending annual due for one alumnus and keep the nightly job from assigning it again.
+     */
+    public function waiveAnnualDue(Alumni $alumni, FeeTemplate $template, ?User $actor = null): void
+    {
+        DB::transaction(function () use ($alumni, $template, $actor) {
+            AnnualDueWaiver::query()->updateOrCreate(
+                [
+                    'alumni_id' => $alumni->id,
+                    'fee_template_id' => $template->id,
+                ],
+                ['waived_by' => $actor?->id]
+            );
+
+            $ids = Transaction::query()
+                ->where('alumni_id', $alumni->id)
+                ->where('fee_template_id', $template->id)
+                ->where('status', '!=', 'paid')
+                ->pluck('id');
+
+            $childIds = $ids->isEmpty()
+                ? collect()
+                : Transaction::query()
+                    ->whereIn('obligation_id', $ids)
+                    ->where('status', '!=', 'paid')
+                    ->pluck('id');
+
+            $all = $ids->merge($childIds)->map(fn ($id) => (int) $id)->unique()->values();
+            if ($all->isEmpty()) {
+                return;
+            }
+
+            if (DB::table('office_contest_applications')->whereIn('transaction_id', $all)->exists()) {
+                throw new \RuntimeException('This annual due is tied to an office contest application and was not removed.');
+            }
+
+            PaymentAttempt::query()->whereIn('transaction_id', $all)->delete();
+            $this->deleteTransactionLeaves($all);
+        });
+    }
+
+    /**
+     * @param  Collection<int, int>  $ids
+     */
+    private function deleteTransactionLeaves(Collection $ids): void
+    {
+        $remaining = $ids->map(fn ($id) => (int) $id)->values();
+
+        while ($remaining->isNotEmpty()) {
+            $referenced = Transaction::query()
+                ->whereIn('obligation_id', $remaining)
+                ->pluck('obligation_id')
+                ->map(fn ($id) => (int) $id);
+
+            $leaves = $remaining->diff($referenced)->values();
+            if ($leaves->isEmpty()) {
+                throw new \RuntimeException('The annual due rows reference each other and were not removed.');
+            }
+
+            Transaction::query()->whereIn('id', $leaves)->delete();
+            $remaining = $remaining->diff($leaves)->values();
+        }
     }
 
     protected function createPendingDueTransaction(

@@ -88,6 +88,7 @@ Route::middleware(['auth', 'role:administrator'])->prefix('admin')->name('admin.
     Route::get('transactions/{transaction}', [\App\Http\Controllers\Admin\TransactionController::class, 'show'])->name('transactions.show');
     Route::post('transactions/{transaction}/mark-paid', [\App\Http\Controllers\Admin\TransactionController::class, 'markPaid'])->name('transactions.mark-paid');
     Route::post('transactions/{transaction}/mark-failed', [\App\Http\Controllers\Admin\TransactionController::class, 'markFailed'])->name('transactions.mark-failed');
+    Route::post('transactions/{transaction}/waive-annual-due', [\App\Http\Controllers\Admin\TransactionController::class, 'waiveAnnualDue'])->name('transactions.waive-annual-due');
     Route::post('transactions/{transaction}/reconcile', [\App\Http\Controllers\Admin\TransactionController::class, 'reconcile'])->name('transactions.reconcile');
     
     // Onboarding Settings Management

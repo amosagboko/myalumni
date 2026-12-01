@@ -248,8 +248,38 @@
 
     .admin-data-table .adt-actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
-        gap: 0.25rem;
+        gap: 0.35rem;
+    }
+
+    .admin-data-table .adt-remove-due {
+        flex: 1 0 100%;
+        display: flex;
+        justify-content: flex-end;
+        margin: 0;
+    }
+
+    .admin-data-table .adt-action-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 30px;
+        padding: 0 0.7rem;
+        border: 1px solid #fecaca;
+        border-radius: 6px;
+        background: #fef2f2;
+        color: #b91c1c;
+        font-size: 0.75rem;
+        font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .admin-data-table .adt-action-link:hover {
+        background: #fef2f2;
+        color: #991b1b;
     }
 
     .admin-data-table .adt-action-btn {

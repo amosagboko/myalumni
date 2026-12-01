@@ -1,0 +1,18 @@
+---
+description: Ledger table — the admin transactions layout to keep and reuse when the user says "Ledger table"
+alwaysApply: true
+---
+
+# Ledger table
+
+When the user says **Ledger table**, they mean the admin transactions list at `resources/views/admin/transactions/index.blade.php` (page class `txn-page`, table class `txn-table`).
+
+Keep this layout:
+
+- Full content width. No right-chat padding. `.middle-sidebar-left` is not capped at 960px.
+- `table-layout: fixed`. No horizontal scrolling.
+- Reference, alumni (name and email), and fee wrap inside their columns.
+- Amount, status, and date stay on one line. Amount is right-aligned.
+- Actions stay in the last column. Mark as failed (the X) is separate. A pending annual due also shows a red **Remove ₦2,000** button. The toolbar link **Pending ₦2,000 dues** opens only those rows.
+
+Do not restyle this table unless the user asks. When they ask for the Ledger table on another page, copy this column behavior rather than the generic `adt-*` list.

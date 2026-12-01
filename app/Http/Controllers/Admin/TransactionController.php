@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use App\Models\FeeType;
+use App\Services\AlumniDuesService;
 use App\Services\CredoCentralService;
 use App\Services\PaymentCompletionService;
 use Illuminate\Http\Request;
@@ -15,7 +16,8 @@ class TransactionController extends Controller
 {
     public function __construct(
         protected CredoCentralService $credocentral,
-        protected PaymentCompletionService $paymentCompletion
+        protected PaymentCompletionService $paymentCompletion,
+        protected AlumniDuesService $dues
     ) {
     }
     public function index(Request $request)
@@ -76,6 +78,13 @@ class TransactionController extends Controller
             $query->whereDate('created_at', '>=', $request->date_from);
         }
 
+        if ($request->filled('graduation_year')) {
+            $graduationYear = (int) $request->graduation_year;
+            $query->whereHas('alumni', function ($alumniQuery) use ($graduationYear) {
+                $alumniQuery->where('year_of_graduation', $graduationYear);
+            });
+        }
+
         $transactions = $query->orderBy('created_at', 'desc')->paginate(20)->withQueryString();
 
         // Get statistics
@@ -88,8 +97,9 @@ class TransactionController extends Controller
 
         // Get filter options
         $feeTypes = FeeType::where('is_active', true)->get();
+        $annualDueFeeTypeId = FeeType::query()->where('code', FeeType::ANNUAL_DUE_CODE)->value('id');
 
-        return view('admin.transactions.index', compact('transactions', 'stats', 'feeTypes'));
+        return view('admin.transactions.index', compact('transactions', 'stats', 'feeTypes', 'annualDueFeeTypeId'));
     }
 
     public function show(Transaction $transaction)
@@ -126,6 +136,38 @@ class TransactionController extends Controller
 
             return back()->with('error', 'Failed to mark transaction as paid. Please try again.');
         }
+    }
+
+    public function waiveAnnualDue(Transaction $transaction)
+    {
+        $transaction->loadMissing(['feeTemplate.feeType', 'alumni']);
+
+        if (! $transaction->alumni || ! $transaction->feeTemplate) {
+            return back()->with('error', 'This annual due could not be matched to an alumni.');
+        }
+
+        if ($transaction->status === 'pending'
+            && $transaction->feeTemplate?->feeType?->code === FeeType::ANNUAL_DUE_CODE
+            && (int) $transaction->alumni->year_of_graduation !== 2026) {
+            return back()->with('error', 'The ₦2,000 due can be removed only for the 2026 graduating class.');
+        }
+
+        if (! $transaction->isRemovableAnnualDue()) {
+            return back()->with('error', 'Only a pending annual alumni due can be removed.');
+        }
+
+        try {
+            $this->dues->waiveAnnualDue($transaction->alumni, $transaction->feeTemplate, request()->user());
+        } catch (\Throwable $e) {
+            Log::error('Annual due waiver failed', [
+                'error' => $e->getMessage(),
+                'transaction_id' => $transaction->id,
+            ]);
+
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Annual alumni due removed. It will no longer block clearance for this alumni.');
     }
 
     public function markFailed(Transaction $transaction)

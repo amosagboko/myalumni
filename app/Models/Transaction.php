@@ -149,6 +149,35 @@ class Transaction extends Model
     }
 
     /**
+     * Pending ₦2,000 annual due that an administrator may remove.
+     * Mark-as-failed is a different action and does not qualify.
+     */
+    public function isRemovableAnnualDue(): bool
+    {
+        if ($this->status !== 'pending') {
+            return false;
+        }
+
+        $this->loadMissing(['feeTemplate.feeType', 'alumni']);
+
+        if ((int) $this->alumni?->year_of_graduation !== 2026) {
+            return false;
+        }
+
+        if ($this->feeTemplate?->feeType?->code === FeeType::ANNUAL_DUE_CODE) {
+            return true;
+        }
+
+        if ($this->feeTemplate?->fee_purpose === FeeTemplate::PURPOSE_ANNUAL_RENEWAL
+            && (float) $this->amount === 2000.0) {
+            return true;
+        }
+
+        return str_starts_with((string) $this->payment_reference, 'DUE-')
+            && (float) $this->amount === 2000.0;
+    }
+
+    /**
      * Get the office contest application associated with this transaction.
      */
     public function officeContestApplication(): HasOne
