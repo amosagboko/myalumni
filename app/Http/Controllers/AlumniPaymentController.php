@@ -659,13 +659,14 @@ class AlumniPaymentController extends Controller
         $alumni = Auth::user()->alumni;
 
         $baseQuery = Transaction::query()->where('alumni_id', $alumni->id)->obligations();
+        $historyQuery = (clone $baseQuery)->shownInAlumniHistory();
 
-        $transactions = (clone $baseQuery)
+        $transactions = (clone $historyQuery)
             ->with(['feeTemplate.feeType', 'items.feeType', 'paymentStructure'])
             ->latest()
             ->paginate(10);
 
-        $pendingFeeIds = (clone $baseQuery)
+        $pendingFeeIds = (clone $historyQuery)
             ->pending()
             ->whereNotNull('fee_template_id')
             ->pluck('fee_template_id');
@@ -676,7 +677,7 @@ class AlumniPaymentController extends Controller
 
         $summary = [
             'paid_count' => (clone $baseQuery)->paid()->count(),
-            'pending_count' => (clone $baseQuery)->pending()->count() + $remainingFees->count(),
+            'pending_count' => (clone $historyQuery)->pending()->count() + $remainingFees->count(),
             'total_paid' => (clone $baseQuery)->paid()->sum('amount'),
         ];
 

@@ -123,6 +123,81 @@ class PaymentObligationTest extends TestCase
         $this->assertTrue(PaymentAttempt::query()->where('transaction_id', $obligation->id)->where('status', 'pending')->exists());
     }
 
+    public function test_history_hides_an_expired_unpaid_registration_fee(): void
+    {
+        [$alumni, $currentFee] = $this->payableFee();
+        $current = app(PaymentObligationService::class)->claimFee(
+            $alumni,
+            $currentFee,
+            $this->claimAttributes($currentFee)
+        );
+
+        $subscriptionType = FeeType::firstOrCreate(
+            ['code' => 'subscription'],
+            ['name' => 'Subscription', 'description' => 'Subscription', 'is_active' => true, 'is_system' => true]
+        );
+        $expiredRegistration = FeeTemplate::create([
+            'fee_type_id' => $subscriptionType->id,
+            'category_id' => $alumni->category_id,
+            'fee_purpose' => FeeTemplate::PURPOSE_ANNUAL_RENEWAL,
+            'graduation_year' => $alumni->year_of_graduation,
+            'amount' => 2000,
+            'description' => 'Annual subscription fee for alumni registration '.uniqid(),
+            'is_active' => true,
+            'valid_from' => now()->subYear(),
+            'valid_until' => now()->subDay(),
+        ]);
+        $expiredPending = Transaction::create([
+            'alumni_id' => $alumni->id,
+            'fee_template_id' => $expiredRegistration->id,
+            'amount' => 2000,
+            'status' => 'pending',
+            'payment_reference' => 'ALUMNI-OLD-REG-'.uniqid(),
+            'payment_provider' => 'credocentral',
+        ]);
+
+        $levyType = FeeType::firstOrCreate(
+            ['code' => 'development_levy'],
+            ['name' => 'Development Levy', 'description' => 'Development levy', 'is_active' => true, 'is_system' => true]
+        );
+        $expiredPaidFee = FeeTemplate::create([
+            'fee_type_id' => $levyType->id,
+            'category_id' => $alumni->category_id,
+            'fee_purpose' => FeeTemplate::PURPOSE_ONBOARDING,
+            'graduation_year' => $alumni->year_of_graduation,
+            'amount' => 7700,
+            'description' => 'Paid levy receipt '.uniqid(),
+            'is_active' => true,
+            'valid_from' => now()->subYears(2),
+            'valid_until' => now()->subDay(),
+        ]);
+        Transaction::create([
+            'alumni_id' => $alumni->id,
+            'fee_template_id' => $expiredPaidFee->id,
+            'amount' => 7700,
+            'status' => 'paid',
+            'paid_at' => now()->subMonth(),
+            'payment_reference' => 'ALUMNI-PAID-LEVY-'.uniqid(),
+            'payment_provider' => 'credocentral',
+        ]);
+
+        $this->actingAs($alumni->user)
+            ->get(route('alumni.payments.history'))
+            ->assertOk()
+            ->assertSee($currentFee->description)
+            ->assertSee($current->payment_reference)
+            ->assertSee($expiredPaidFee->description)
+            ->assertDontSee($expiredRegistration->description)
+            ->assertDontSee($expiredPending->payment_reference)
+            ->assertSee('pending payment.');
+
+        $this->assertSame('pending', $expiredPending->fresh()->status);
+        $this->assertSame(
+            1,
+            Transaction::query()->where('alumni_id', $alumni->id)->obligations()->shownInAlumniHistory()->pending()->count()
+        );
+    }
+
     /**
      * @return array{0: Alumni, 1: FeeTemplate}
      */

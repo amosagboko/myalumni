@@ -124,6 +124,25 @@ class Transaction extends Model
         return $query->whereNull('obligation_id');
     }
 
+    /**
+     * Rows an alumnus should see on payment history.
+     * Paid receipts stay. An unpaid row stays only while it is a combined
+     * checkout or its fee template is still active.
+     */
+    public function scopeShownInAlumniHistory($query)
+    {
+        return $query->where(function ($visible) {
+            $visible->where('status', 'paid')
+                ->orWhere(function ($open) {
+                    $open->whereIn('status', ['pending', 'failed'])
+                        ->where(function ($payable) {
+                            $payable->whereNotNull('payment_structure_id')
+                                ->orWhereHas('feeTemplate', fn ($fee) => $fee->active());
+                        });
+                });
+        });
+    }
+
     public function isCombined(): bool
     {
         return $this->payment_structure_id !== null;
