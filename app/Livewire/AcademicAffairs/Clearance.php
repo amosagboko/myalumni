@@ -108,10 +108,9 @@ class Clearance extends Component
             $skippedCount = 0;
 
             foreach ($alumniRecords as $alumni) {
-                $onboardingComplete = $alumni->biodata_completed;
                 $paymentsComplete = app(ClearancePaymentInspectionService::class)->paymentsComplete($alumni);
 
-                if (!$onboardingComplete || !$paymentsComplete) {
+                if (! $paymentsComplete) {
                     $skippedCount++;
                     continue;
                 }
@@ -139,7 +138,7 @@ class Clearance extends Component
             $this->selectedAlumni = [];
             $message = "Bulk cleared: {$successCount} alumni";
             if ($skippedCount > 0) {
-                $message .= ", {$skippedCount} skipped (onboarding/payments incomplete)";
+                $message .= ", {$skippedCount} skipped (payments incomplete)";
             }
             session()->flash('success', $message);
         } catch (\Throwable $e) {
@@ -262,11 +261,10 @@ class Clearance extends Component
             return;
         }
 
-        $onboard = $alumni->biodata_completed;
         $paid = app(ClearancePaymentInspectionService::class)->paymentsComplete($alumni);
 
-        if (!$onboard || !$paid) {
-            $this->message = 'Alumni must complete onboarding and payments first.';
+        if ($this->selectedAlumniValue && ! $paid) {
+            $this->message = 'Alumni must complete payments first.';
             $this->messageType = 'error';
             $this->selectedAlumniId = null;
             $this->selectedAlumniValue = null;

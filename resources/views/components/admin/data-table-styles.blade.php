@@ -386,5 +386,40 @@
         color: var(--adt-text-muted);
         margin: 0;
     }
+
+    .ledger-table .middle-sidebar-left {
+        max-width: none;
+        width: 100%;
+    }
+
+    .ledger-table .adt-table-wrap {
+        overflow-x: visible;
+    }
+
+    .ledger-table .ledger-grid {
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .ledger-table .ledger-grid th,
+    .ledger-table .ledger-grid td {
+        padding: 0.75rem 0.65rem;
+        vertical-align: top;
+    }
+
+    .ledger-table .ledger-grid th {
+        white-space: nowrap;
+    }
+
+    .ledger-table .ledger-wrap {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    .ledger-table .ledger-fit {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
 </style>
 @endonce

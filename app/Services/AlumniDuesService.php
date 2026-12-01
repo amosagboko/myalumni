@@ -159,6 +159,59 @@ class AlumniDuesService
     }
 
     /**
+     * Active items on the combined structure that applies to this alumnus.
+     * Full-time and part-time each resolve to their own structure. Empty when none applies.
+     *
+     * @return Collection<int, FeeTemplate>
+     */
+    public function applicableCombinedItems(Alumni $alumni, $paymentYear = null): Collection
+    {
+        $activeYear = $this->resolvePaymentYear($paymentYear);
+        $effectiveCategoryId = $this->resolveEffectiveCategoryId($alumni);
+
+        $structures = PaymentStructure::query()
+            ->combined()
+            ->active()
+            ->with(['items.feeTemplate.feeType'])
+            ->get();
+
+        $best = null;
+        $bestSpecificity = -1;
+
+        foreach ($structures as $structure) {
+            if ($structure->category_id && (int) $structure->category_id !== (int) $effectiveCategoryId) {
+                continue;
+            }
+
+            if ($structure->graduation_year !== null
+                && (int) $structure->graduation_year !== (int) $alumni->year_of_graduation) {
+                continue;
+            }
+
+            $items = $structure->items
+                ->map(fn ($item) => $item->feeTemplate)
+                ->filter()
+                ->unique('id')
+                ->filter(fn (FeeTemplate $fee) => $fee->is_active && $fee->isValid())
+                ->filter(fn (FeeTemplate $fee) => $fee->feeType?->code !== FeeType::ANNUAL_DUE_CODE)
+                ->filter(fn (FeeTemplate $fee) => $this->templateAppliesToAlumni($fee, $alumni, $activeYear))
+                ->values();
+
+            if ($items->isEmpty()) {
+                continue;
+            }
+
+            $specificity = ($structure->category_id ? 2 : 0) + ($structure->graduation_year !== null ? 1 : 0);
+            if ($specificity > $bestSpecificity) {
+                $bestSpecificity = $specificity;
+                $best = $items;
+            }
+        }
+
+        return $best ?? collect();
+    }
+
+    /**
      * The one unpaid item left in a combined payment after the other items are paid.
      *
      * @return Collection<int, FeeTemplate>

@@ -64,7 +64,18 @@ class ClearancePaymentInspectionService
      */
     public function paymentsComplete(Alumni $alumni): bool
     {
-        return $alumni->hasCompletedRequiredPayments() && $this->outstandingFees($alumni) === [];
+        if (! $alumni->hasCompletedRequiredPayments()) {
+            return false;
+        }
+
+        $combinedItems = app(AlumniDuesService::class)->applicableCombinedItems($alumni)
+            ->reject(fn (FeeTemplate $fee) => $this->addedAfterCohortPayment($alumni, $fee));
+        if ($combinedItems->isNotEmpty()
+            && $combinedItems->contains(fn (FeeTemplate $fee) => ! $fee->isPaidByAlumni($alumni))) {
+            return false;
+        }
+
+        return $this->outstandingFees($alumni) === [];
     }
 
     /**
@@ -163,6 +174,7 @@ class ClearancePaymentInspectionService
 
         return $alumni->getActiveFees()
             ->concat($cohort)
+            ->concat(app(AlumniDuesService::class)->applicableCombinedItems($alumni))
             ->unique('id')
             ->reject(fn (FeeTemplate $fee) => $fee->feeType?->code === FeeType::ANNUAL_DUE_CODE)
             ->values();

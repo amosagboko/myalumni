@@ -28,15 +28,13 @@ class ClearanceController extends Controller
 
         $alumni = Alumni::findOrFail($alumniId);
 
-        $onboard = $alumni->biodata_completed;
         $paid = app(ClearancePaymentInspectionService::class)->paymentsComplete($alumni);
-
-        if (! $onboard || ! $paid) {
-            return redirect()->route('academic-affairs.clearance')
-                ->with('error', 'Alumni must complete onboarding and payments first.');
-        }
-
         $newValue = $request->input('value', '1') === '1' || $request->input('value', '1') === 1;
+
+        if ($newValue && ! $paid) {
+            return redirect()->route('academic-affairs.clearance')
+                ->with('error', 'Alumni must complete payments first.');
+        }
         $old = (bool) $alumni->academic_affairs_cleared;
 
         $alumni->academic_affairs_cleared = $newValue;

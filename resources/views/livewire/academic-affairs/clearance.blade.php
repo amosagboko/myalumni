@@ -2,7 +2,7 @@
     <x-admin.surface-styles />
     <x-admin.data-table-styles />
 
-    <div class="main-content admin-surface admin-data-table" style="padding-right: 1.25rem;">
+    <div class="main-content admin-surface admin-data-table ledger-table" style="padding-right: 1.25rem;">
         <div class="middle-sidebar-bottom">
             <div class="middle-sidebar-left pe-0">
                 <div class="row">
@@ -136,10 +136,22 @@
 
                             @if ($alumni->count() > 0)
                                 <div class="adt-table-wrap">
-                                    <table class="adt-table">
+                                    <table class="adt-table ledger-grid">
+                                        <colgroup>
+                                            <col style="width: 4%;">
+                                            <col style="width: 14%;">
+                                            <col style="width: 12%;">
+                                            <col style="width: 13%;">
+                                            <col style="width: 13%;">
+                                            <col style="width: 7%;">
+                                            <col style="width: 9%;">
+                                            <col style="width: 10%;">
+                                            <col style="width: 8%;">
+                                            <col style="width: 10%;">
+                                        </colgroup>
                                         <thead>
                                             <tr>
-                                                <th style="width: 40px;"></th>
+                                                <th></th>
                                                 <th>Name</th>
                                                 <th>Matric</th>
                                                 <th>Faculty</th>
@@ -148,7 +160,7 @@
                                                 <th>Onboarding</th>
                                                 <th>Payments</th>
                                                 <th>AA status</th>
-                                                <th class="adt-th-actions">Action</th>
+                                                <th>Action</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -158,7 +170,7 @@
                                                     $paymentColumn = app(\App\Services\Alumni\ClearancePaymentInspectionService::class)->paymentColumn($a);
                                                     $paid = $paymentColumn['paid'];
                                                     $pendingPaymentNote = $paymentColumn['note'];
-                                                    $eligible = $onboard && $paid;
+                                                    $eligible = $paid;
                                                     $cleared = (bool) $a->academic_affairs_cleared;
                                                 @endphp
                                                 <tr wire:key="aa-clearance-{{ $a->id }}-{{ (int) $cleared }}">
@@ -170,12 +182,12 @@
                                                             wire:model.live="selectedAlumni"
                                                         >
                                                     </td>
-                                                    <td class="fw-medium">{{ $a->user->name ?? '—' }}</td>
-                                                    <td>{{ $a->matric_number ?? '—' }}</td>
-                                                    <td>{{ $a->faculty ?? '—' }}</td>
-                                                    <td>{{ $a->department ?? '—' }}</td>
-                                                    <td>{{ $a->year_of_graduation ?? '—' }}</td>
-                                                    <td>
+                                                    <td class="fw-medium ledger-wrap">{{ $a->user->name ?? '—' }}</td>
+                                                    <td class="ledger-wrap">{{ $a->matric_number ?? '—' }}</td>
+                                                    <td class="ledger-wrap">{{ $a->faculty ?? '—' }}</td>
+                                                    <td class="ledger-wrap">{{ $a->department ?? '—' }}</td>
+                                                    <td class="ledger-fit">{{ $a->year_of_graduation ?? '—' }}</td>
+                                                    <td class="ledger-fit">
                                                         <span class="adt-status {{ $onboard ? 'adt-status-active' : 'adt-status-suspended' }}">
                                                             <span class="adt-status-dot"></span>
                                                             {{ $onboard ? 'Done' : 'Pending' }}
@@ -197,13 +209,13 @@
                                                             View Details
                                                         </button>
                                                     </td>
-                                                    <td>
+                                                    <td class="ledger-fit">
                                                         <span class="adt-status {{ $cleared ? 'adt-status-active' : 'adt-status-suspended' }}">
                                                             <span class="adt-status-dot"></span>
                                                             {{ $cleared ? 'Cleared' : 'Pending' }}
                                                         </span>
                                                     </td>
-                                                    <td class="adt-actions">
+                                                    <td class="ledger-wrap">
                                                         @unless ($eligible)
                                                             <span class="adt-muted small">Complete onboarding & payments first</span>
                                                         @else

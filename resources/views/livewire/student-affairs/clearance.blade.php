@@ -2,7 +2,7 @@
     <x-admin.surface-styles />
     <x-admin.data-table-styles />
 
-    <div class="main-content admin-surface admin-data-table" style="padding-right: 1.25rem;">
+    <div class="main-content admin-surface admin-data-table ledger-table" style="padding-right: 1.25rem;">
         <div class="middle-sidebar-bottom">
             <div class="middle-sidebar-left pe-0">
                 <div class="row">
@@ -136,10 +136,22 @@
 
                             @if ($alumni->count() > 0)
                                 <div class="adt-table-wrap">
-                                    <table class="adt-table">
+                                    <table class="adt-table ledger-grid">
+                                        <colgroup>
+                                            <col style="width: 4%;">
+                                            <col style="width: 14%;">
+                                            <col style="width: 11%;">
+                                            <col style="width: 12%;">
+                                            <col style="width: 12%;">
+                                            <col style="width: 7%;">
+                                            <col style="width: 8%;">
+                                            <col style="width: 9%;">
+                                            <col style="width: 13%;">
+                                            <col style="width: 10%;">
+                                        </colgroup>
                                         <thead>
                                             <tr>
-                                                <th style="width: 40px;"></th>
+                                                <th></th>
                                                 <th>Name</th>
                                                 <th>Matric</th>
                                                 <th>Faculty</th>
@@ -147,7 +159,7 @@
                                                 <th>Year</th>
                                                 <th>AA Status</th>
                                                 <th>Payments</th>
-                                                <th>NYSC Onboarding Status</th>
+                                                <th class="ledger-wrap">NYSC Onboarding Status</th>
                                                 <th>Actor</th>
                                             </tr>
                                         </thead>
@@ -171,12 +183,12 @@
                                                             wire:model.live="selectedAlumni"
                                                         >
                                                     </td>
-                                                    <td class="fw-medium">{{ $a->user->name ?? '—' }}</td>
-                                                    <td>{{ $a->matric_number ?? '—' }}</td>
-                                                    <td>{{ $a->faculty ?? '—' }}</td>
-                                                    <td>{{ $a->department ?? '—' }}</td>
-                                                    <td>{{ $a->year_of_graduation ?? '—' }}</td>
-                                                    <td>
+                                                    <td class="fw-medium ledger-wrap">{{ $a->user->name ?? '—' }}</td>
+                                                    <td class="ledger-wrap">{{ $a->matric_number ?? '—' }}</td>
+                                                    <td class="ledger-wrap">{{ $a->faculty ?? '—' }}</td>
+                                                    <td class="ledger-wrap">{{ $a->department ?? '—' }}</td>
+                                                    <td class="ledger-fit">{{ $a->year_of_graduation ?? '—' }}</td>
+                                                    <td class="ledger-fit">
                                                         <span class="adt-status {{ $aaCleared ? 'adt-status-active' : 'adt-status-suspended' }}">
                                                             <span class="adt-status-dot"></span>
                                                             {{ $aaCleared ? 'Cleared' : 'Pending' }}
@@ -216,7 +228,7 @@
                                                             </button>
                                                         @endunless
                                                     </td>
-                                                    <td>{{ $a->nyscOnboardingActorName() }}</td>
+                                                    <td class="ledger-wrap">{{ $a->nyscOnboardingActorName() }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
