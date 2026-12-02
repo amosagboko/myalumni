@@ -28,6 +28,10 @@
                 <div class="alert alert-danger">{{ session('error') }}</div>
             @endif
 
+            @if(session('info'))
+                <div class="alert alert-info">{{ session('info') }}</div>
+            @endif
+
             @if($transactions->isEmpty() && $remainingFees->isEmpty())
                 <div class="text-center py-5">
                     <p class="text-muted mb-3">You have no payment history yet.</p>
@@ -184,17 +188,20 @@
                                         @endif
                                     </td>
                                     <td class="text-nowrap">
-                                        @if(in_array($transaction->status, ['pending', 'failed'], true) && ($transaction->isCombined() || $transaction->feeTemplate?->isValid()))
-                                            <a href="{{ route('alumni.payments.process', $transaction) }}" class="btn btn-sm btn-primary">
-                                                Pay Now
-                                            </a>
-                                        @elseif(in_array($transaction->status, ['pending', 'failed'], true))
-                                            <span class="badge bg-secondary">Inactive fee</span>
-                                        @else
-                                            <a href="{{ route('alumni.payments.show', $transaction) }}" class="btn btn-sm btn-outline-secondary">
-                                                Receipt
-                                            </a>
-                                        @endif
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            @if(in_array($transaction->status, ['pending', 'failed'], true) && ($transaction->isCombined() || $transaction->feeTemplate?->isValid()))
+                                                <a href="{{ route('alumni.payments.process', $transaction) }}" class="btn btn-sm btn-primary">
+                                                    Pay Now
+                                                </a>
+                                            @elseif(in_array($transaction->status, ['pending', 'failed'], true))
+                                                <span class="badge bg-secondary">Inactive fee</span>
+                                            @else
+                                                <a href="{{ route('alumni.payments.show', $transaction) }}" class="btn btn-sm btn-outline-secondary">
+                                                    Receipt
+                                                </a>
+                                            @endif
+                                            @include('alumni.payments.partials.verify-payment')
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -239,17 +246,20 @@
 
                                 <div class="d-flex justify-content-between align-items-center gap-2">
                                     <div class="fw-semibold">₦{{ number_format($transaction->amount, 2) }}</div>
-                                    @if(in_array($transaction->status, ['pending', 'failed'], true) && ($transaction->isCombined() || $transaction->feeTemplate?->isValid()))
-                                        <a href="{{ route('alumni.payments.process', $transaction) }}" class="btn btn-sm btn-primary flex-shrink-0">
-                                            Pay Now
-                                        </a>
-                                    @elseif(in_array($transaction->status, ['pending', 'failed'], true))
-                                        <span class="badge bg-secondary">Inactive fee</span>
-                                    @else
-                                        <a href="{{ route('alumni.payments.show', $transaction) }}" class="btn btn-sm btn-outline-secondary flex-shrink-0">
-                                            Receipt
-                                        </a>
-                                    @endif
+                                    <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                        @if(in_array($transaction->status, ['pending', 'failed'], true) && ($transaction->isCombined() || $transaction->feeTemplate?->isValid()))
+                                            <a href="{{ route('alumni.payments.process', $transaction) }}" class="btn btn-sm btn-primary">
+                                                Pay Now
+                                            </a>
+                                        @elseif(in_array($transaction->status, ['pending', 'failed'], true))
+                                            <span class="badge bg-secondary">Inactive fee</span>
+                                        @else
+                                            <a href="{{ route('alumni.payments.show', $transaction) }}" class="btn btn-sm btn-outline-secondary">
+                                                Receipt
+                                            </a>
+                                        @endif
+                                        @include('alumni.payments.partials.verify-payment')
+                                    </div>
                                 </div>
 
                                 <div class="small text-muted text-break mt-2">{{ $transaction->payment_reference }}</div>

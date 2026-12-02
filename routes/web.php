@@ -263,6 +263,9 @@ Route::middleware(['auth', 'role:alumni|alumni-president'])->group(function () {
         Route::get('/{transaction}/process', [AlumniPaymentController::class, 'processPayment'])->name('process');
         Route::post('/{transaction}/confirm', [AlumniPaymentController::class, 'confirmPayment'])->name('confirm');
         Route::post('/{transaction}/verify', [AlumniPaymentController::class, 'verifyPayment'])->name('verify');
+        Route::post('/{transaction}/reconcile', [AlumniPaymentController::class, 'reconcileFromHistory'])
+            ->middleware('throttle:6,1')
+            ->name('reconcile');
         Route::get('/{transaction}/success', [AlumniPaymentController::class, 'paymentSuccess'])->name('success');
         Route::get('/{transaction}/pending', [AlumniPaymentController::class, 'paymentPending'])->name('pending');
         Route::get('/{transaction}/failed', [AlumniPaymentController::class, 'paymentFailed'])->name('failed');

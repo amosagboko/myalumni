@@ -8,11 +8,13 @@ use App\Models\FeeTemplate;
 use App\Services\CredoCentralService;
 use App\Services\PaymentCompletionService;
 use App\Services\PaymentObligationService;
+use App\Services\PaymentReconciliationService;
 use App\Services\AlumniDuesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -24,6 +26,7 @@ class AlumniPaymentController extends Controller
         protected PaymentCompletionService $paymentCompletion,
         protected PaymentObligationService $obligations,
         protected AlumniDuesService $duesService,
+        protected PaymentReconciliationService $reconciliation,
     ) {
     }
 
@@ -662,7 +665,7 @@ class AlumniPaymentController extends Controller
         $historyQuery = (clone $baseQuery)->shownInAlumniHistory();
 
         $transactions = (clone $historyQuery)
-            ->with(['feeTemplate.feeType', 'items.feeType', 'paymentStructure'])
+            ->with(['feeTemplate.feeType', 'items.feeType', 'paymentStructure', 'paymentAttempts'])
             ->latest()
             ->paginate(10);
 
@@ -682,6 +685,46 @@ class AlumniPaymentController extends Controller
         ];
 
         return view('alumni.payments.history', compact('transactions', 'summary', 'remainingFees'));
+    }
+
+    /**
+     * Ask Credo about a checkout this alumnus already started, and update the row only from that answer.
+     */
+    public function reconcileFromHistory(Request $request, Transaction $transaction)
+    {
+        $this->ensureAlumniOwnsTransaction($transaction);
+
+        $obligation = $transaction->canonicalObligation();
+        if ((int) $obligation->alumni_id !== (int) Auth::user()->alumni->id) {
+            abort(403);
+        }
+
+        $key = 'alumni-reconcile:'.$request->user()->id.':'.$obligation->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return redirect()
+                ->route('alumni.payments.history')
+                ->with('error', 'Please wait before verifying this payment again.');
+        }
+
+        RateLimiter::hit($key, 3600);
+
+        try {
+            $result = $this->reconciliation->reconcileAlumni($obligation, $request->user());
+        } catch (\Throwable $e) {
+            Log::warning('Alumni payment reconciliation failed', [
+                'transaction_id' => $obligation->id,
+                'user_id' => $request->user()->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('alumni.payments.history')
+                ->with('error', 'We could not reach Credo Central. Please try again later.');
+        }
+
+        return redirect()
+            ->route('alumni.payments.history')
+            ->with($result['flash'], $result['message']);
     }
 
     public function processPayment(Transaction $transaction)

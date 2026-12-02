@@ -6,8 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use App\Models\FeeType;
 use App\Services\AlumniDuesService;
-use App\Services\CredoCentralService;
-use App\Services\PaymentCompletionService;
+use App\Services\PaymentReconciliationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -15,9 +14,8 @@ use Illuminate\Support\Facades\Log;
 class TransactionController extends Controller
 {
     public function __construct(
-        protected CredoCentralService $credocentral,
-        protected PaymentCompletionService $paymentCompletion,
-        protected AlumniDuesService $dues
+        protected AlumniDuesService $dues,
+        protected PaymentReconciliationService $reconciliation,
     ) {
     }
     public function index(Request $request)
@@ -210,94 +208,23 @@ class TransactionController extends Controller
             'credo_reference' => ['nullable', 'string', 'max:100'],
         ]);
 
-        if ($transaction->isPaid()) {
-            return back()->with('info', 'This transaction is already marked as paid.');
-        }
-
-        if ($transaction->payment_provider !== 'credocentral') {
-            return back()->with('error', 'Reconciliation is only available for Credo Central payments.');
-        }
-
-        $credoReference = trim($validated['credo_reference'] ?? '') ?: $transaction->payment_provider_reference;
-
-        if (!$credoReference) {
-            return back()->with(
-                'error',
-                'Credo reference is required. Enter the transRef from the Credo dashboard (e.g. vs_xxxxxxxxxxxx).'
-            );
-        }
-
         try {
-            DB::beginTransaction();
-
-            $transaction = Transaction::whereKey($transaction->id)->lockForUpdate()->firstOrFail();
-
-            if (!empty($validated['credo_reference'])) {
-                $transaction->update([
-                    'payment_provider_reference' => $credoReference,
-                ]);
-                $transaction->refresh();
-            }
-
-            $verification = $this->credocentral->verifyPaymentForAdminReconciliation($transaction, $credoReference);
-
-            if ($verification['paid']) {
-                $this->paymentCompletion->complete(
-                    $transaction,
-                    $verification['paid_at'] ?? null,
-                    [
-                        'admin_reconciled_at' => now()->toIso8601String(),
-                        'admin_reconciled_by' => $request->user()->id,
-                        'verification_data' => $verification,
-                    ]
-                );
-
-                DB::commit();
-
-                return back()->with('success', 'Payment reconciled successfully with Credo Central.');
-            }
-
-            if (!empty($verification['is_failed_status']) || strtolower($verification['status']) === 'failed') {
-                $transaction->update([
-                    'status' => 'failed',
-                    'payment_details' => array_merge(
-                        is_array($transaction->payment_details) ? $transaction->payment_details : [],
-                        [
-                            'admin_reconciliation_failed_at' => now()->toIso8601String(),
-                            'verification_data' => $verification,
-                        ]
-                    ),
-                ]);
-
-                DB::commit();
-
-                return back()->with('error', 'Credo reports this payment as failed.');
-            }
-
-            $transaction->update([
-                'payment_details' => array_merge(
-                    is_array($transaction->payment_details) ? $transaction->payment_details : [],
-                    [
-                        'last_admin_reconciliation_at' => now()->toIso8601String(),
-                        'verification_data' => $verification,
-                    ]
-                ),
-            ]);
-
-            DB::commit();
-
-            return back()->with('error', $this->reconciliationFeedbackMessage($verification));
+            $result = $this->reconciliation->reconcileAdmin(
+                $transaction,
+                $request->user(),
+                $validated['credo_reference'] ?? null
+            );
         } catch (\Exception $e) {
-            DB::rollBack();
-
             Log::error('Admin payment reconciliation failed', [
                 'transaction_id' => $transaction->id,
-                'credo_reference' => $credoReference,
+                'credo_reference' => $validated['credo_reference'] ?? null,
                 'error' => $e->getMessage(),
             ]);
 
-            return back()->with('error', 'Reconciliation failed: ' . $e->getMessage());
+            return back()->with('error', 'Reconciliation failed: '.$e->getMessage());
         }
+
+        return back()->with($result['flash'], $result['message']);
     }
 
     public function export(Request $request)
@@ -413,42 +340,5 @@ class TransactionController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
-    }
-
-    protected function reconciliationFeedbackMessage(array $verification): string
-    {
-        if (!empty($verification['is_success_status']) && empty($verification['paid'])) {
-            $issues = [];
-
-            if (empty($verification['amount_matches'])) {
-                $issues[] = sprintf(
-                    'amount mismatch (expected ₦%s, Credo returned ₦%s)',
-                    number_format((float) ($verification['expected_amount'] ?? 0), 2),
-                    isset($verification['returned_amount'])
-                        ? number_format((float) $verification['returned_amount'], 2)
-                        : 'unknown'
-                );
-            }
-
-            if (empty($verification['reference_matches'])) {
-                $issues[] = sprintf(
-                    'reference mismatch (expected %s, Credo returned %s)',
-                    $verification['expected_reference'] ?? 'unknown',
-                    $verification['business_ref'] ?? 'unknown'
-                );
-            }
-
-            if ($issues !== []) {
-                return 'Credo reports this payment as successful, but local validation failed: '
-                    . implode('; ', $issues)
-                    . '. Confirm you used the Credo transRef (vs_...), not the DUE-/ALUMNI- reference.';
-            }
-        }
-
-        return sprintf(
-            'Credo still shows this payment as pending or unconfirmed (status: %s, verified with: %s). Confirm the Credo reference matches the successful payment in the Credo dashboard, then try again. Check server logs for the full Credo response.',
-            $verification['status'] ?? 'unknown',
-            $verification['verified_with_reference'] ?? 'unknown'
-        );
     }
 } 
