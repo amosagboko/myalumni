@@ -34,15 +34,24 @@ class ClearanceLog extends Model
 
     public static function recordStudentAffairs(Alumni $alumni, User $actor, bool $newValue, string $reason): void
     {
+        if ($newValue && ! $actor->hasRole('student-affairs')) {
+            throw new \RuntimeException('Only a Student Affairs officer can record NYSC onboarding.');
+        }
+
         $old = (bool) $alumni->student_affairs_cleared;
         $alumni->student_affairs_cleared = $newValue;
         $alumni->save();
+
+        $roles = $actor->getRoleNames();
+        $actorRole = $roles->contains('student-affairs')
+            ? 'student-affairs'
+            : $roles->first();
 
         static::query()->create([
             'alumni_id' => $alumni->id,
             'division' => 'student_affairs',
             'actor_user_id' => $actor->id,
-            'actor_role' => $actor->getRoleNames()->first() ?? 'student-affairs',
+            'actor_role' => $actorRole,
             'old_value' => $old,
             'new_value' => $newValue,
             'reason' => $reason,

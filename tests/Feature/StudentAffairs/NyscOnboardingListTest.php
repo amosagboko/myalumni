@@ -33,6 +33,21 @@ class NyscOnboardingListTest extends TestCase
         $alpha = $this->alumnus('Alpha Person', 'NYSC-ALPHA', 'Alpha Faculty', 'Alpha Dept', 'Alpha Programme', 2091, true);
         $beta = $this->alumnus('Beta Person', 'NYSC-BETA', 'Beta Faculty', 'Beta Dept', 'Beta Programme', 2092, true);
         $pending = $this->alumnus('Pending Person', 'NYSC-PENDING', 'Alpha Faculty', 'Alpha Dept', 'Alpha Programme', 2091, false);
+        $unlogged = $this->alumnus('Unlogged Person', 'NYSC-UNLOGGED', 'Alpha Faculty', 'Alpha Dept', 'Alpha Programme', 2091, true);
+        $otherOfficer = User::factory()->create();
+        $otherOfficer->assignRole('administrator');
+        $other = $this->alumnus('Other Person', 'NYSC-OTHER', 'Alpha Faculty', 'Alpha Dept', 'Alpha Programme', 2091, true);
+        ClearanceLog::recordStudentAffairs($alpha, $officer, true, 'NYSC onboarding');
+        ClearanceLog::recordStudentAffairs($beta, $officer, true, 'NYSC onboarding');
+        ClearanceLog::query()->create([
+            'alumni_id' => $other->id,
+            'division' => 'student_affairs',
+            'actor_user_id' => $otherOfficer->id,
+            'actor_role' => 'administrator',
+            'old_value' => false,
+            'new_value' => true,
+            'reason' => 'NYSC onboarding',
+        ]);
 
         $this->actingAs($officer)
             ->get(route('student-affairs.nysc-onboarding', ['faculty' => 'Alpha Faculty']))
@@ -43,6 +58,8 @@ class NyscOnboardingListTest extends TestCase
             ->assertSee('Alpha Programme')
             ->assertDontSee($beta->matric_number)
             ->assertDontSee($pending->matric_number)
+            ->assertDontSee($unlogged->matric_number)
+            ->assertDontSee($other->matric_number)
             ->assertDontSee('Beta Dept');
 
         $response = Livewire::actingAs($officer)
@@ -54,6 +71,8 @@ class NyscOnboardingListTest extends TestCase
             ->assertSee($alpha->matric_number)
             ->assertDontSee($beta->matric_number)
             ->assertDontSee($pending->matric_number)
+            ->assertDontSee($unlogged->matric_number)
+            ->assertDontSee($other->matric_number)
             ->instance()
             ->exportExcel();
 
@@ -68,6 +87,8 @@ class NyscOnboardingListTest extends TestCase
         $this->assertTrue($body->contains(fn ($row) => ($row['B'] ?? null) === $alpha->matric_number));
         $this->assertFalse($body->contains(fn ($row) => ($row['B'] ?? null) === $beta->matric_number));
         $this->assertFalse($body->contains(fn ($row) => ($row['B'] ?? null) === $pending->matric_number));
+        $this->assertFalse($body->contains(fn ($row) => ($row['B'] ?? null) === $unlogged->matric_number));
+        $this->assertFalse($body->contains(fn ($row) => ($row['B'] ?? null) === $other->matric_number));
         $this->assertStringContainsString('Faculty: Alpha Faculty', (string) $sheet->getCell('A3')->getValue());
         $this->assertSame('Name', $sheet->getCell('A5')->getValue());
         $this->assertSame('Programme', $sheet->getCell('E5')->getValue());
@@ -139,6 +160,82 @@ class NyscOnboardingListTest extends TestCase
             'reason' => 'NYSC onboarding removed',
             'new_value' => false,
         ]);
+    }
+
+    public function test_a_user_without_the_student_affairs_role_cannot_record_onboarding(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('administrator');
+        $alumni = $this->alumnus('Blocked Person', 'NYSC-BLOCKED', 'Blocked Faculty', 'Blocked Dept', 'Blocked Programme', 2094, false);
+
+        $this->expectException(\RuntimeException::class);
+
+        ClearanceLog::recordStudentAffairs($alumni, $admin, true, 'NYSC onboarding');
+    }
+
+    public function test_creating_a_student_affairs_account_does_not_clear_alumni(): void
+    {
+        $alumni = $this->alumnus('Quiet Person', 'NYSC-QUIET', 'Quiet Faculty', 'Quiet Dept', 'Quiet Programme', 2094, false);
+        $logsBefore = ClearanceLog::query()->count();
+
+        $user = User::factory()->create();
+        $user->assignRole('student-affairs');
+
+        $this->assertFalse((bool) $alumni->fresh()->student_affairs_cleared);
+        $this->assertSame($logsBefore, ClearanceLog::query()->count());
+        $this->assertDatabaseMissing('clearance_logs', ['actor_user_id' => $user->id]);
+    }
+
+    public function test_detach_command_removes_only_that_officers_onboarding_logs(): void
+    {
+        $officer = $this->officer();
+        $other = $this->officer();
+        $attached = $this->alumnus('Attached Person', 'NYSC-ATTACHED', 'Detach Faculty', 'Detach Dept', 'Detach Programme', 2094, false);
+        $kept = $this->alumnus('Kept Person', 'NYSC-KEPT', 'Detach Faculty', 'Detach Dept', 'Kept Programme', 2094, false);
+        $restored = $this->alumnus('Restored Person', 'NYSC-RESTORED', 'Detach Faculty', 'Detach Dept', 'Restored Programme', 2094, false);
+        ClearanceLog::recordStudentAffairs($attached, $officer, true, 'NYSC onboarding');
+        ClearanceLog::recordStudentAffairs($kept, $other, true, 'NYSC onboarding');
+        ClearanceLog::recordStudentAffairs($restored, $other, true, 'NYSC onboarding');
+        ClearanceLog::recordStudentAffairs($restored, $officer, true, 'NYSC onboarding');
+
+        $this->artisan('clearance:detach-su-onboarding', ['email' => $officer->email])
+            ->expectsOutputToContain('NYSC onboarding logs for '.$officer->email.': 2.')
+            ->expectsOutputToContain('Nothing was deleted')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('clearance_logs', [
+            'alumni_id' => $attached->id,
+            'actor_user_id' => $officer->id,
+            'reason' => 'NYSC onboarding',
+        ]);
+
+        $this->artisan('clearance:detach-su-onboarding', [
+            'email' => $officer->email,
+            '--force' => true,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseMissing('clearance_logs', [
+            'alumni_id' => $attached->id,
+            'actor_user_id' => $officer->id,
+        ]);
+        $this->assertFalse((bool) $attached->fresh()->student_affairs_cleared);
+        $this->assertDatabaseHas('clearance_logs', [
+            'alumni_id' => $kept->id,
+            'actor_user_id' => $other->id,
+            'reason' => 'NYSC onboarding',
+            'new_value' => true,
+        ]);
+        $this->assertTrue((bool) $kept->fresh()->student_affairs_cleared);
+        $this->assertDatabaseMissing('clearance_logs', [
+            'alumni_id' => $restored->id,
+            'actor_user_id' => $officer->id,
+        ]);
+        $this->assertDatabaseHas('clearance_logs', [
+            'alumni_id' => $restored->id,
+            'actor_user_id' => $other->id,
+            'new_value' => true,
+        ]);
+        $this->assertTrue((bool) $restored->fresh()->student_affairs_cleared);
     }
 
     public function test_other_roles_cannot_open_nysc_onboarding(): void
