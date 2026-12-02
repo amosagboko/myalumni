@@ -27,6 +27,10 @@ class AlumniDuesService
 
     public const PHASE_NONE = 'none';
 
+    public const FULL_TIME_CATEGORY_SLUG = 'undergraduate-full-time';
+
+    public const ANNUAL_DUE_2026_DESCRIPTION = 'Annual alumni due for 2026';
+
     public function getDuesPhase(Alumni $alumni): string
     {
         if (! $this->hasCompletedDefaultFees($alumni)) {
@@ -79,7 +83,7 @@ class AlumniDuesService
             return collect();
         }
 
-        if ($annualTemplate->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $annualTemplate)) {
+        if ($annualTemplate->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $annualTemplate) || $this->withholds2026AnnualDue($alumni, $annualTemplate)) {
             return collect();
         }
 
@@ -519,7 +523,7 @@ class AlumniDuesService
         }
 
         $template = $year->annualDueTemplate();
-        if (! $template || ! $template->isValid() || $template->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $template)) {
+        if (! $template || ! $template->isValid() || $template->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $template) || $this->withholds2026AnnualDue($alumni, $template)) {
             return null;
         }
 
@@ -544,6 +548,7 @@ class AlumniDuesService
         $assigned = 0;
 
         Alumni::query()
+            ->with('category')
             ->orderBy('id')
             ->chunkById(100, function ($alumniRows) use ($paymentYear, $template, &$assigned) {
                 foreach ($alumniRows as $alumni) {
@@ -551,7 +556,7 @@ class AlumniDuesService
                         continue;
                     }
 
-                    if ($template->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $template)) {
+                    if ($template->isPaidByAlumni($alumni) || $this->annualDueIsWaived($alumni, $template) || $this->withholds2026AnnualDue($alumni, $template)) {
                         continue;
                     }
 
@@ -669,6 +674,20 @@ class AlumniDuesService
             ->where('alumni_id', $alumni->id)
             ->where('fee_template_id', $template->id)
             ->exists();
+    }
+
+    /**
+     * The 2026 annual due is not charged to undergraduate full-time alumni.
+     */
+    public function withholds2026AnnualDue(Alumni $alumni, FeeTemplate $template): bool
+    {
+        $alumni->loadMissing('category');
+        $template->loadMissing('feeType');
+
+        return $alumni->category?->slug === self::FULL_TIME_CATEGORY_SLUG
+            && $template->description === self::ANNUAL_DUE_2026_DESCRIPTION
+            && $template->feeType?->code === FeeType::ANNUAL_DUE_CODE
+            && (float) $template->amount === 2000.0;
     }
 
     /**
