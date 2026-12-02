@@ -199,9 +199,9 @@
                                                             <span class="adt-status-dot"></span>
                                                             {{ $paid ? 'Paid' : 'Unpaid' }}
                                                         </span>
-                                                        @if (! $paid && $aaCleared)
-                                                            <span class="d-block small text-danger">Review</span>
-                                                        @endif
+                                                        @unless ($paid)
+                                                            <span class="d-block small text-muted">Required payments are not complete</span>
+                                                        @endunless
                                                         <button
                                                             type="button"
                                                             class="btn btn-link btn-sm p-0 d-block"

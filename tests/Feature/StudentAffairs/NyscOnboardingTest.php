@@ -76,7 +76,7 @@ class NyscOnboardingTest extends TestCase
             ->test(Clearance::class)
             ->set('search', $alumni->matric_number)
             ->assertSee('Unpaid')
-            ->assertSee('Review')
+            ->assertSee('Required payments are not complete')
             ->call('onboard', $alumni->id)
             ->assertSet('messageType', 'error');
 

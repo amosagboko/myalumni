@@ -169,7 +169,6 @@
                                                     $onboard = $a->biodata_completed;
                                                     $paymentColumn = app(\App\Services\Alumni\ClearancePaymentInspectionService::class)->paymentColumn($a);
                                                     $paid = $paymentColumn['paid'];
-                                                    $pendingPaymentNote = $paymentColumn['note'];
                                                     $eligible = $paid;
                                                     $cleared = (bool) $a->academic_affairs_cleared;
                                                 @endphp
@@ -199,7 +198,7 @@
                                                             {{ $paid ? 'Paid' : 'Unpaid' }}
                                                         </span>
                                                         @unless ($paid)
-                                                            <span class="d-block small text-muted">{{ $pendingPaymentNote }}</span>
+                                                            <span class="d-block small text-muted">Required payments are not complete</span>
                                                         @endunless
                                                         <button
                                                             type="button"
