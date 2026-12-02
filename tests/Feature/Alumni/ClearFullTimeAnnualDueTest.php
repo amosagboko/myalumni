@@ -27,21 +27,26 @@ class ClearFullTimeAnnualDueTest extends TestCase
         Role::findOrCreate('alumni');
     }
 
-    public function test_force_removes_pending_full_time_2026_dues_and_leaves_other_categories(): void
+    public function test_force_removes_every_pending_shared_2026_due_and_keeps_paid_and_later_years(): void
     {
         AlumniYear::query()->update(['is_active' => false]);
-        $paymentYear = AlumniYear::create([
-            'year' => 2036,
-            'start_date' => '2036-01-01',
-            'end_date' => '2036-12-31',
-            'is_active' => true,
-        ]);
-        $laterYear = AlumniYear::create([
-            'year' => 2037,
-            'start_date' => '2037-01-01',
-            'end_date' => '2037-12-31',
-            'is_active' => false,
-        ]);
+        $paymentYear = AlumniYear::query()->firstOrCreate(
+            ['year' => 2026],
+            [
+                'start_date' => '2026-01-01',
+                'end_date' => '2026-12-31',
+                'is_active' => false,
+            ]
+        );
+        $paymentYear->update(['is_active' => true]);
+        $laterYear = AlumniYear::query()->firstOrCreate(
+            ['year' => 2037],
+            [
+                'start_date' => '2037-01-01',
+                'end_date' => '2037-12-31',
+                'is_active' => false,
+            ]
+        );
 
         $fullTime = AlumniCategory::firstOrCreate(
             ['slug' => AlumniDuesService::FULL_TIME_CATEGORY_SLUG],
@@ -89,7 +94,7 @@ class ClearFullTimeAnnualDueTest extends TestCase
         $laterDue = $this->pendingDue($fullTimeAlumni, $laterFee, 'DUE-2027-FT-');
 
         $this->artisan('payments:clear-full-time-annual-due')
-            ->expectsOutputToContain('Pending full-time annual dues for 2026:')
+            ->expectsOutputToContain('Pending annual dues for 2026:')
             ->expectsOutputToContain('Nothing was deleted')
             ->assertSuccessful();
 
@@ -102,13 +107,13 @@ class ClearFullTimeAnnualDueTest extends TestCase
         $this->assertDatabaseMissing('transactions', ['id' => $child->id]);
         $this->assertDatabaseMissing('payment_attempts', ['id' => $attempt->id]);
         $this->assertDatabaseHas('transactions', ['id' => $paid->id, 'status' => 'paid']);
-        $this->assertDatabaseHas('transactions', ['id' => $postgraduateDue->id, 'status' => 'pending']);
+        $this->assertDatabaseMissing('transactions', ['id' => $postgraduateDue->id]);
         $this->assertDatabaseHas('transactions', ['id' => $laterDue->id, 'status' => 'pending']);
         $this->assertDatabaseHas('annual_due_waivers', [
             'alumni_id' => $fullTimeAlumni->id,
             'fee_template_id' => $dueFee->id,
         ]);
-        $this->assertDatabaseMissing('annual_due_waivers', [
+        $this->assertDatabaseHas('annual_due_waivers', [
             'alumni_id' => $postgraduateAlumni->id,
             'fee_template_id' => $dueFee->id,
         ]);
@@ -116,6 +121,7 @@ class ClearFullTimeAnnualDueTest extends TestCase
         $dues = app(AlumniDuesService::class);
         $this->assertNull($dues->ensureAnnualDueAssigned($fullTimeAlumni->fresh(), $paymentYear));
         $this->assertNull($dues->ensureAnnualDueAssigned($laterFullTimeAlumni->fresh(), $paymentYear));
+        $this->assertNull($dues->ensureAnnualDueAssigned($postgraduateAlumni->fresh(), $paymentYear));
         $dues->assignAnnualDuesForPaymentYear($paymentYear);
         $this->assertSame(0, Transaction::query()
             ->where('alumni_id', $fullTimeAlumni->id)

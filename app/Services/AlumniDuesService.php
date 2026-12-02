@@ -677,15 +677,15 @@ class AlumniDuesService
     }
 
     /**
-     * The 2026 annual due is not charged to undergraduate full-time alumni.
+     * The shared 2026 annual due has no category, so it is not charged to any alumni.
      */
     public function withholds2026AnnualDue(Alumni $alumni, FeeTemplate $template): bool
     {
-        $alumni->loadMissing('category');
         $template->loadMissing('feeType');
 
-        return $alumni->category?->slug === self::FULL_TIME_CATEGORY_SLUG
-            && $template->description === self::ANNUAL_DUE_2026_DESCRIPTION
+        return $template->description === self::ANNUAL_DUE_2026_DESCRIPTION
+            && $template->category_id === null
+            && (int) $template->graduation_year === 2026
             && $template->feeType?->code === FeeType::ANNUAL_DUE_CODE
             && (float) $template->amount === 2000.0;
     }

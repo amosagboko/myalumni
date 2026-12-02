@@ -13,21 +13,21 @@ use Illuminate\Support\Facades\DB;
 
 class ClearFullTimeAnnualDue extends Command
 {
-    protected $signature = 'payments:clear-full-time-annual-due {--force : Remove the pending full-time dues}';
+    protected $signature = 'payments:clear-full-time-annual-due {--force : Remove the pending 2026 dues}';
 
-    protected $description = 'Remove pending Annual alumni due for 2026 charges from undergraduate full-time alumni';
+    protected $description = 'Remove pending Annual alumni due for 2026 charges for the shared 2026 fee';
 
     public function handle(): int
     {
-        $rows = $this->pendingFullTimeDues();
+        $rows = $this->pending2026Dues();
 
         if ($rows->isEmpty()) {
-            $this->info('No pending full-time annual dues for 2026.');
+            $this->info('No pending annual dues for 2026.');
 
             return self::SUCCESS;
         }
 
-        $this->info('Pending full-time annual dues for 2026: '.$rows->count().'.');
+        $this->info('Pending annual dues for 2026: '.$rows->count().'.');
 
         if (! $this->option('force')) {
             $this->comment('Nothing was deleted. Re-run with --force to remove these dues.');
@@ -80,7 +80,7 @@ class ClearFullTimeAnnualDue extends Command
                 return true;
             });
         } catch (\Throwable $e) {
-            $this->error('The pending full-time dues were not deleted: '.$e->getMessage());
+            $this->error('The pending 2026 dues were not deleted: '.$e->getMessage());
 
             return self::FAILURE;
         }
@@ -91,17 +91,17 @@ class ClearFullTimeAnnualDue extends Command
             return self::FAILURE;
         }
 
-        $this->info('Removed '.$ids->count().' pending full-time annual due(s). Paid receipts were not changed.');
+        $this->info('Removed '.$ids->count().' pending annual due(s) for 2026. Paid receipts were not changed.');
 
         return self::SUCCESS;
     }
 
     /**
-     * Pending generated charges for the 2026 annual due on undergraduate full-time alumni.
+     * Pending charges for the shared 2026 annual due (no category, payment year 2026).
      *
      * @return Collection<int, Transaction>
      */
-    private function pendingFullTimeDues(): Collection
+    private function pending2026Dues(): Collection
     {
         return Transaction::query()
             ->where('status', 'pending')
@@ -109,10 +109,9 @@ class ClearFullTimeAnnualDue extends Command
             ->whereHas('feeTemplate', function ($fee) {
                 $fee->where('description', AlumniDuesService::ANNUAL_DUE_2026_DESCRIPTION)
                     ->where('amount', 2000)
+                    ->whereNull('category_id')
+                    ->where('graduation_year', 2026)
                     ->whereHas('feeType', fn ($type) => $type->where('code', FeeType::ANNUAL_DUE_CODE));
-            })
-            ->whereHas('alumni.category', function ($category) {
-                $category->where('slug', AlumniDuesService::FULL_TIME_CATEGORY_SLUG);
             })
             ->orderBy('id')
             ->get();
