@@ -51,6 +51,39 @@ class LimitedAlumniUploadTest extends TestCase
         $this->assertDatabaseMissing('users', ['name' => 'Ada Obi']);
     }
 
+    public function test_limited_import_accepts_short_year_and_part_time_matrics(): void
+    {
+        $matrics = ['20/104047/6CEP', '2021/SS/SOC-PT/0172'];
+        LimitedAlumniRecord::whereIn('matric_number', $matrics)->delete();
+        Alumni::whereIn('matric_number', $matrics)->delete();
+
+        $file = $this->csvFile(
+            "firstname,surname,matriculation_id\n".
+            "Ada,Obi,20/104047/6CEP\n".
+            "Tunde,Bello,2021/SS/SOC-PT/0172\n"
+        );
+
+        $this->actingAs($this->admin())
+            ->post(route('upload.alumni.limited'), ['file' => $file])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('limited_alumni_records', [
+            'matric_number' => '20/104047/6CEP',
+            'firstname' => 'Ada',
+            'surname' => 'Obi',
+        ]);
+        $this->assertDatabaseHas('limited_alumni_records', [
+            'matric_number' => '2021/SS/SOC-PT/0172',
+            'firstname' => 'Tunde',
+            'surname' => 'Bello',
+        ]);
+
+        $skipped = collect(session('limited_import_skipped', []));
+        $this->assertFalse($skipped->contains(
+            fn ($row) => in_array($row['matric_number'] ?? '', $matrics, true)
+        ));
+    }
+
     public function test_limited_import_accepts_header_aliases(): void
     {
         $matric = '2021/SS/LT-PT/'.$this->uniqueSegment();

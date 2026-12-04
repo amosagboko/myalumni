@@ -20,9 +20,10 @@ class LimitedAlumniImport implements ToCollection, WithHeadingRow, WithChunkRead
     use Importable;
 
     /**
-     * Relaxed vs AlumniImport: hyphenated segments such as 2021/SS/SOW-PT/0138 are allowed.
+     * Relaxed vs AlumniImport: hyphenated segments such as 2021/SS/SOC-PT/0172,
+     * and short-year numbers such as 20/104047/6CEP, are allowed.
      */
-    public const MATRIC_PATTERN = '/^(\d{10}|(\d{4}(?:\/[A-Z0-9\-]+)+\/[A-Z0-9\-]{3,12}))$/i';
+    public const MATRIC_PATTERN = '/^(\d{10}|\d{2}\/\d{6}\/[A-Z0-9]{4}|\d{4}(?:\/[A-Z0-9\-]+)+\/[A-Z0-9\-]{3,12})$/i';
 
     protected int $totalRows = 0;
 
