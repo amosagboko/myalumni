@@ -70,6 +70,12 @@
                                     <span>Manage Users</span>
                                 </a>
                             </li>
+                            <li class="nav-item">
+                                <a href="{{ route('admin.director-linkages.index') }}" class="nav-content-bttn open-font {{ request()->routeIs('admin.director-linkages*') ? 'active' : '' }}">
+                                    <i data-feather="link" class="btn-round-md me-3" style="width: 16px; height: 16px;"></i>
+                                    <span>Director Linkages</span>
+                                </a>
+                            </li>
                             <li><a href="{{ route('upload.alumni') }}" class="nav-content-bttn open-font" ><i data-feather="award" class="btn-round-md me-3" style="width: 16px; height: 16px;"></i><span>Upload Alumni</span></a></li>
                             <li class="nav-item">
                                 <a href="{{ route('admin.fee-types.index') }}" class="nav-content-bttn open-font {{ request()->routeIs('admin.fee-types*') ? 'active' : '' }}">

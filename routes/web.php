@@ -332,6 +332,9 @@ Route::middleware(['auth', 'role:director-linkages|administrator'])->prefix('dir
 
 // Admin: Clearance Audit
 Route::middleware(['auth', 'role:administrator'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/director-linkages/export/excel', [\App\Http\Controllers\Admin\DirectorLinkagesController::class, 'excel'])->name('director-linkages.export.excel');
+    Route::get('/director-linkages/export/pdf', [\App\Http\Controllers\Admin\DirectorLinkagesController::class, 'pdf'])->name('director-linkages.export.pdf');
+    Route::get('/director-linkages', [\App\Http\Controllers\Admin\DirectorLinkagesController::class, 'index'])->name('director-linkages.index');
     Route::get('/nysc-onboarding', \App\Livewire\StudentAffairs\NyscOnboarding::class)->name('nysc-onboarding');
     Route::get('/clearance-audit', \App\Livewire\Admin\ClearanceAudit::class)
         ->middleware('can:view clearance audit')

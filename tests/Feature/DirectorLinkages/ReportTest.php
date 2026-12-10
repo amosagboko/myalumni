@@ -7,6 +7,8 @@ use App\Models\AlumniCategory;
 use App\Models\ClearanceLog;
 use App\Models\FeeTemplate;
 use App\Models\FeeType;
+use App\Models\PaymentStructure;
+use App\Models\PaymentStructureItem;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use App\Models\User;
@@ -159,6 +161,89 @@ class ReportTest extends TestCase
             ->assertDontSee('10,000.00');
     }
 
+    public function test_combined_structure_uses_alumni_association_registration_instead_of_the_old_registration_fee(): void
+    {
+        [$complete, $fees] = $this->portalAlumni('DL-STRUCT', 2037, 'DL Faculty Structure');
+        $association = FeeType::firstOrCreate(
+            ['code' => 'alumni-association-registration'],
+            ['name' => 'Alumni Association Registration', 'description' => 'Registration', 'is_active' => true, 'is_system' => true]
+        );
+        $associationFee = FeeTemplate::create([
+            'fee_type_id' => $association->id,
+            'category_id' => $complete->category_id,
+            'graduation_year' => 2037,
+            'amount' => 6000,
+            'description' => 'Alumni association registration DL-STRUCT',
+            'is_active' => true,
+            'valid_from' => now()->subDay(),
+        ]);
+        $structure = PaymentStructure::create([
+            'name' => 'DL Structure',
+            'payment_mode' => PaymentStructure::MODE_COMBINED,
+            'graduation_year' => 2037,
+            'category_id' => $complete->category_id,
+            'is_active' => true,
+        ]);
+        foreach (['development_levy', 'data_processing', 'tech_support'] as $code) {
+            PaymentStructureItem::create([
+                'payment_structure_id' => $structure->id,
+                'fee_template_id' => $fees[$code]->id,
+            ]);
+            $this->pay($complete, $fees[$code]);
+        }
+        PaymentStructureItem::create([
+            'payment_structure_id' => $structure->id,
+            'fee_template_id' => $associationFee->id,
+        ]);
+        $this->pay($complete, $associationFee);
+        $this->pay($complete, $fees['registration']);
+
+        [$oldRegistration, $oldFees] = $this->portalAlumni('DL-OLD-REG', 2037, 'DL Faculty Structure');
+        $oldStructure = PaymentStructure::create([
+            'name' => 'DL Structure Old',
+            'payment_mode' => PaymentStructure::MODE_COMBINED,
+            'graduation_year' => 2037,
+            'category_id' => $oldRegistration->category_id,
+            'is_active' => true,
+        ]);
+        $oldAssociation = FeeTemplate::create([
+            'fee_type_id' => $association->id,
+            'category_id' => $oldRegistration->category_id,
+            'graduation_year' => 2037,
+            'amount' => 6000,
+            'description' => 'Alumni association registration DL-OLD-REG',
+            'is_active' => true,
+            'valid_from' => now()->subDay(),
+        ]);
+        foreach (['development_levy', 'data_processing', 'tech_support'] as $code) {
+            PaymentStructureItem::create([
+                'payment_structure_id' => $oldStructure->id,
+                'fee_template_id' => $oldFees[$code]->id,
+            ]);
+            $this->pay($oldRegistration, $oldFees[$code]);
+        }
+        PaymentStructureItem::create([
+            'payment_structure_id' => $oldStructure->id,
+            'fee_template_id' => $oldAssociation->id,
+        ]);
+        $this->pay($oldRegistration, $oldFees['registration']);
+
+        $this->actingAs($this->director())
+            ->get(route('director-linkages.reports', [
+                'report' => 'completed_payments',
+                'faculty' => 'DL Faculty Structure',
+            ]))
+            ->assertOk()
+            ->assertSee('DL-STRUCT')
+            ->assertSee('18,200.00')
+            ->assertDontSee('23,200.00')
+            ->assertDontSee('DL-OLD-REG');
+
+        $cards = $this->cards('DL Faculty Structure');
+        $this->assertSame(1, $cards['completed_payments']);
+        $this->assertSame(1, $cards['pending_payments']);
+    }
+
     public function test_nysc_completion_requires_a_student_affairs_log(): void
     {
         [$flagged] = $this->portalAlumni('DL-NYSC-FLAG', 2037, 'DL Faculty Nysc');
@@ -188,13 +273,19 @@ class ReportTest extends TestCase
 
     public function test_faculty_filter_changes_the_summary_cards_and_department_options(): void
     {
-        $this->portalAlumni('DL-FAC-A', 2037, 'DL Faculty Alpha', 'DL Dept Alpha');
+        [$alpha] = $this->portalAlumni('DL-FAC-A', 2037, 'DL Faculty Alpha', 'DL Dept Alpha');
+        $alpha->update(['phone_number' => '08011112222']);
+        $alpha->user->update(['email' => 'alpha-director@example.com']);
         $this->portalAlumni('DL-FAC-B', 2037, 'DL Faculty Beta', 'DL Dept Beta');
 
         $this->actingAs($this->director())
             ->get(route('director-linkages.reports', ['faculty' => 'DL Faculty Alpha']))
             ->assertOk()
             ->assertSee('DL-FAC-A')
+            ->assertSee('Email')
+            ->assertSee('Phone Number')
+            ->assertSee('alpha-director@example.com')
+            ->assertSee('08011112222')
             ->assertSee('DL Dept Alpha')
             ->assertDontSee('DL-FAC-B')
             ->assertDontSee('DL Dept Beta');

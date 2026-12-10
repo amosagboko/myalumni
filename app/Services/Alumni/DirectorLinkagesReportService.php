@@ -4,6 +4,7 @@ namespace App\Services\Alumni;
 
 use App\Models\Alumni;
 use App\Models\FeeType;
+use App\Models\PaymentStructure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
@@ -66,8 +67,8 @@ class DirectorLinkagesReportService
             'sort' => in_array($sort, [
                 'matric_number',
                 'name',
-                'faculty',
-                'department',
+                'email',
+                'phone',
                 'programme',
                 'category',
                 'amount_paid',
@@ -98,13 +99,16 @@ class DirectorLinkagesReportService
         $query = $this->enrichedQuery();
         $this->applyInstitutional($query, $filters);
 
+        $completed = clone $query;
+        $pending = clone $query;
+        $nysc = clone $query;
+        $this->wherePaymentsComplete($completed);
+        $this->wherePaymentsPending($pending);
+
         return [
-            'completed_payments' => (clone $query)->where('mandatory_payments.paid_type_count', '=', $this->requiredTypeCount())->count(),
-            'pending_payments' => (clone $query)->where(function (Builder $pending) {
-                $pending->whereNull('mandatory_payments.paid_type_count')
-                    ->orWhere('mandatory_payments.paid_type_count', '<', $this->requiredTypeCount());
-            })->count(),
-            'completed_nysc' => (clone $query)->whereNotNull('nysc_onboarded.nysc_alumni_id')->count(),
+            'completed_payments' => $completed->count(),
+            'pending_payments' => $pending->count(),
+            'completed_nysc' => $nysc->whereNotNull('nysc_onboarded.nysc_alumni_id')->count(),
         ];
     }
 
@@ -201,6 +205,75 @@ class DirectorLinkagesReportService
         };
     }
 
+    /**
+     * Admin roster of 2026 portal alumni and whether NYSC onboarding is complete.
+     *
+     * @return array{search: string, status: string}
+     */
+    public function nyscRosterFilters(Request $request): array
+    {
+        $status = (string) $request->input('status', '');
+
+        return [
+            'search' => $this->limitedText($request->input('search')),
+            'status' => in_array($status, ['completed', 'pending'], true) ? $status : '',
+        ];
+    }
+
+    public function nyscRosterQuery(array $filters): Builder
+    {
+        $completedIds = Alumni::query()->nyscOnboarded()->select('alumni.id');
+
+        $query = $this->eligibleQuery()
+            ->select([
+                'alumni.id',
+                'alumni.matric_number',
+                'alumni.phone_number',
+                'users.name as report_name',
+                'users.email as report_email',
+            ])
+            ->selectRaw(
+                'exists (select 1 from ('.$completedIds->toSql().') as nysc_ids where nysc_ids.id = alumni.id) as nysc_completed',
+                $completedIds->getBindings()
+            );
+
+        if ($filters['status'] === 'completed') {
+            $query->whereIn('alumni.id', Alumni::query()->nyscOnboarded()->select('alumni.id'));
+        }
+
+        if ($filters['status'] === 'pending') {
+            $query->whereNotIn('alumni.id', Alumni::query()->nyscOnboarded()->select('alumni.id'));
+        }
+
+        $search = $filters['search'];
+        if ($search !== '') {
+            $query->where(function (Builder $inner) use ($search) {
+                $inner->where('alumni.matric_number', 'like', '%'.$search.'%')
+                    ->orWhere('users.name', 'like', '%'.$search.'%')
+                    ->orWhere('users.email', 'like', '%'.$search.'%');
+            });
+        }
+
+        return $query->orderBy('alumni.matric_number')->orderBy('alumni.id');
+    }
+
+    /**
+     * @param  array{search: string, status: string}  $filters
+     * @return array<string, string>
+     */
+    public function nyscRosterCriteria(array $filters): array
+    {
+        return [
+            'Graduation years' => '2026 onwards',
+            'NYSC status' => match ($filters['status']) {
+                'completed' => 'Completed',
+                'pending' => 'Pending',
+                default => 'All',
+            },
+            'Search' => $filters['search'] !== '' ? $filters['search'] : 'None',
+        ];
+    }
+
     public function totalAmount(Builder $query): float
     {
         return (float) (clone $query)
@@ -216,6 +289,7 @@ class DirectorLinkagesReportService
             ->select('alumni.*')
             ->addSelect([
                 'users.name as report_name',
+                'users.email as report_email',
                 'alumni_categories.slug as report_category_slug',
                 'alumni_categories.name as report_category_name',
             ])
@@ -273,14 +347,11 @@ class DirectorLinkagesReportService
     private function applyReportFilters(Builder $query, array $filters): void
     {
         if ($filters['report'] === self::REPORT_COMPLETED_PAYMENTS || $filters['payment_status'] === 'completed') {
-            $query->where('mandatory_payments.paid_type_count', '=', $this->requiredTypeCount());
+            $this->wherePaymentsComplete($query);
         }
 
         if ($filters['report'] === self::REPORT_PENDING_PAYMENTS || $filters['payment_status'] === 'pending') {
-            $query->where(function (Builder $pending) {
-                $pending->whereNull('mandatory_payments.paid_type_count')
-                    ->orWhere('mandatory_payments.paid_type_count', '<', $this->requiredTypeCount());
-            });
+            $this->wherePaymentsPending($query);
         }
 
         if ($filters['report'] === self::REPORT_COMPLETED_NYSC || $filters['nysc_status'] === 'completed') {
@@ -310,8 +381,8 @@ class DirectorLinkagesReportService
     {
         $column = match ($filters['sort']) {
             'name' => 'users.name',
-            'faculty' => 'alumni.faculty',
-            'department' => 'alumni.department',
+            'email' => 'users.email',
+            'phone' => 'alumni.phone_number',
             'programme' => 'alumni.programme',
             'category' => 'alumni_categories.name',
             'amount_paid' => 'amount_paid',
@@ -322,44 +393,141 @@ class DirectorLinkagesReportService
         $query->orderBy($column, $filters['direction'])->orderBy('alumni.id');
     }
 
+    private function wherePaymentsComplete(Builder $query): void
+    {
+        $query->whereColumn('mandatory_payments.paid_type_count', 'mandatory_payments.required_count')
+            ->where('mandatory_payments.required_count', '>', 0);
+    }
+
+    private function wherePaymentsPending(Builder $query): void
+    {
+        $query->where(function (Builder $pending) {
+            $pending->whereNull('mandatory_payments.paid_type_count')
+                ->orWhereColumn('mandatory_payments.paid_type_count', '<', 'mandatory_payments.required_count');
+        });
+    }
+
+    /**
+     * Paid mandatory fees, one row per alumnus.
+     *
+     * A category that has an active combined payment structure is complete when
+     * every active fee on that structure is paid. Alumni Association Registration
+     * is that registration fee for the 2026 full-time and part-time structures.
+     * Categories without a structure still need all four onboarding fee codes,
+     * and a missing template cannot be counted as paid.
+     */
     private function paymentSummary(): QueryBuilder
     {
-        $codes = FeeType::ONBOARDING_FEE_CODES;
-
-        $direct = DB::table('transactions as t')
-            ->join('fee_templates as ft', 'ft.id', '=', 't.fee_template_id')
-            ->join('fee_types as fty', 'fty.id', '=', 'ft.fee_type_id')
-            ->join('alumni as a', 'a.id', '=', 't.alumni_id')
-            ->where('t.status', 'paid')
-            ->whereIn('fty.code', $codes)
-            ->whereColumn('ft.category_id', 'a.category_id')
-            ->whereColumn('ft.graduation_year', 'a.year_of_graduation')
-            ->where('a.year_of_graduation', '>=', self::MIN_YEAR)
-            ->whereNotNull('a.user_id')
-            ->selectRaw('t.alumni_id as alumni_id, fty.id as fee_type_id, t.amount as amount');
-
-        $items = DB::table('transaction_items as ti')
-            ->join('transactions as t', 't.id', '=', 'ti.transaction_id')
-            ->join('fee_templates as ft', 'ft.id', '=', 'ti.fee_template_id')
-            ->join('fee_types as fty', 'fty.id', '=', 'ft.fee_type_id')
-            ->join('alumni as a', 'a.id', '=', 't.alumni_id')
-            ->where('t.status', 'paid')
-            ->whereIn('fty.code', $codes)
-            ->whereColumn('ft.category_id', 'a.category_id')
-            ->whereColumn('ft.graduation_year', 'a.year_of_graduation')
-            ->where('a.year_of_graduation', '>=', self::MIN_YEAR)
-            ->whereNotNull('a.user_id')
-            ->selectRaw('t.alumni_id as alumni_id, fty.id as fee_type_id, ti.amount as amount');
+        $direct = $this->paidMandatoryLines(amountColumn: 't.amount');
+        $items = $this->paidMandatoryLines(amountColumn: 'ti.amount', items: true);
 
         $perType = DB::query()
             ->fromSub($direct->unionAll($items), 'paid_lines')
-            ->groupBy('alumni_id', 'fee_type_id')
-            ->selectRaw('alumni_id, fee_type_id, MIN(amount) as amount');
+            ->groupBy('alumni_id', 'fee_type_id', 'category_id', 'graduation_year')
+            ->selectRaw('alumni_id, fee_type_id, category_id, graduation_year, MIN(amount) as amount');
+
+        $requirementCounts = DB::query()
+            ->fromSub($this->structureFeeTypes(), 'required_fees')
+            ->groupBy('category_id', 'graduation_year')
+            ->selectRaw('category_id, graduation_year, COUNT(DISTINCT fee_type_id) as required_count');
+
+        $totals = DB::query()
+            ->fromSub($perType, 'per_type')
+            ->leftJoinSub($requirementCounts, 'required', function ($join) {
+                $join->on('required.category_id', '=', 'per_type.category_id')
+                    ->on('required.graduation_year', '=', 'per_type.graduation_year');
+            })
+            ->groupBy('per_type.alumni_id')
+            ->selectRaw('per_type.alumni_id as alumni_id, COUNT(*) as paid_type_count, SUM(per_type.amount) as amount_paid, MAX(required.required_count) as structure_required_count');
 
         return DB::query()
-            ->fromSub($perType, 'per_type')
-            ->groupBy('alumni_id')
-            ->selectRaw('alumni_id, COUNT(*) as paid_type_count, SUM(amount) as amount_paid');
+            ->fromSub($totals, 'totals')
+            ->selectRaw(
+                'alumni_id, paid_type_count, amount_paid, COALESCE(structure_required_count, ?) as required_count',
+                [$this->fallbackRequiredCount()]
+            );
+    }
+
+    private function paidMandatoryLines(string $amountColumn, bool $items = false): QueryBuilder
+    {
+        $query = DB::table('transactions as t')
+            ->join('alumni as a', 'a.id', '=', 't.alumni_id')
+            ->where('t.status', 'paid')
+            ->where('a.year_of_graduation', '>=', self::MIN_YEAR)
+            ->whereNotNull('a.user_id');
+
+        if ($items) {
+            $query->join('transaction_items as ti', 'ti.transaction_id', '=', 't.id')
+                ->join('fee_templates as ft', 'ft.id', '=', 'ti.fee_template_id');
+        } else {
+            $query->join('fee_templates as ft', 'ft.id', '=', 't.fee_template_id');
+        }
+
+        $query->join('fee_types as fty', 'fty.id', '=', 'ft.fee_type_id')
+            ->whereColumn('ft.category_id', 'a.category_id')
+            ->whereColumn('ft.graduation_year', 'a.year_of_graduation');
+
+        $this->whereFeeIsMandatory($query);
+
+        return $query->selectRaw("t.alumni_id as alumni_id, fty.id as fee_type_id, a.category_id as category_id, a.year_of_graduation as graduation_year, {$amountColumn} as amount");
+    }
+
+    private function whereFeeIsMandatory(QueryBuilder $query): void
+    {
+        $codes = FeeType::ONBOARDING_FEE_CODES;
+
+        $query->where(function (QueryBuilder $match) use ($codes) {
+            $match->whereExists(function (QueryBuilder $exists) {
+                $exists->selectRaw('1')
+                    ->fromSub($this->structureFeeTypes(), 'required_fees')
+                    ->whereColumn('required_fees.category_id', 'a.category_id')
+                    ->whereColumn('required_fees.graduation_year', 'a.year_of_graduation')
+                    ->whereColumn('required_fees.fee_type_id', 'fty.id');
+            })->orWhere(function (QueryBuilder $fallback) use ($codes) {
+                $fallback->whereIn('fty.code', $codes)
+                    ->whereNotExists(function (QueryBuilder $exists) {
+                        $exists->selectRaw('1')
+                            ->fromSub($this->structureFeeTypes(), 'covered_categories')
+                            ->whereColumn('covered_categories.category_id', 'a.category_id')
+                            ->whereColumn('covered_categories.graduation_year', 'a.year_of_graduation');
+                    });
+            });
+        });
+    }
+
+    /**
+     * Active fees on the combined structure for a category and graduation year.
+     * Annual dues are not part of mandatory onboarding.
+     */
+    private function structureFeeTypes(): QueryBuilder
+    {
+        return DB::table('payment_structures as ps')
+            ->join('payment_structure_items as psi', 'psi.payment_structure_id', '=', 'ps.id')
+            ->join('fee_templates as sft', 'sft.id', '=', 'psi.fee_template_id')
+            ->join('fee_types as sfty', 'sfty.id', '=', 'sft.fee_type_id')
+            ->where('ps.is_active', true)
+            ->where('ps.payment_mode', PaymentStructure::MODE_COMBINED)
+            ->whereNotNull('ps.category_id')
+            ->where('ps.graduation_year', '>=', self::MIN_YEAR)
+            ->where('sft.is_active', true)
+            ->where(function (QueryBuilder $valid) {
+                $valid->whereNull('sft.valid_from')->orWhere('sft.valid_from', '<=', now());
+            })
+            ->where(function (QueryBuilder $valid) {
+                $valid->whereNull('sft.valid_until')->orWhere('sft.valid_until', '>=', now());
+            })
+            ->where('sfty.code', '!=', FeeType::ANNUAL_DUE_CODE)
+            ->whereColumn('sft.graduation_year', 'ps.graduation_year')
+            ->where(function (QueryBuilder $category) {
+                $category->whereColumn('sft.category_id', 'ps.category_id')
+                    ->orWhereNull('sft.category_id');
+            })
+            ->select([
+                'ps.category_id as category_id',
+                'ps.graduation_year as graduation_year',
+                'sft.fee_type_id as fee_type_id',
+            ])
+            ->distinct();
     }
 
     private function nyscIds(): Builder
@@ -369,7 +537,7 @@ class DirectorLinkagesReportService
             ->select('alumni.id as nysc_alumni_id');
     }
 
-    private function requiredTypeCount(): int
+    private function fallbackRequiredCount(): int
     {
         return count(FeeType::ONBOARDING_FEE_CODES);
     }

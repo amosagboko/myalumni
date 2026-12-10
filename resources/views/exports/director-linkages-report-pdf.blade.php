@@ -33,8 +33,8 @@
                 <th>S/No.</th>
                 <th>Matriculation Number</th>
                 <th>Full Name</th>
-                <th>Faculty</th>
-                <th>Department</th>
+                <th>Email</th>
+                <th>Phone Number</th>
                 <th>Programme</th>
                 <th>Category</th>
                 <th class="num">Amount Paid (₦)</th>
@@ -47,8 +47,8 @@
                     <td>{{ $loop->iteration }}</td>
                     <td>{{ $row->matric_number }}</td>
                     <td>{{ $row->report_name ?: '—' }}</td>
-                    <td>{{ $row->faculty ?: '—' }}</td>
-                    <td>{{ $row->department ?: '—' }}</td>
+                    <td>{{ $row->report_email ?: '—' }}</td>
+                    <td>{{ $row->phone_number ?: '—' }}</td>
                     <td>{{ $row->programme ?: '—' }}</td>
                     <td>{{ $reports->categoryLabel($row->report_category_slug, $row->report_category_name) }}</td>
                     <td class="num">{{ number_format((float) $row->amount_paid, 2) }}</td>

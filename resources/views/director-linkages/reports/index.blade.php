@@ -21,7 +21,7 @@
         };
     @endphp
 
-    <div class="main-content admin-surface admin-data-table" style="padding-right: 1.25rem;">
+    <div class="main-content admin-surface admin-data-table txn-page">
         <div class="middle-sidebar-bottom">
             <div class="middle-sidebar-left pe-0">
                 <div class="row">
@@ -123,32 +123,43 @@
                             </div>
 
                             <div class="adt-table-wrap">
-                                <table class="adt-table">
+                                <table class="adt-table txn-table">
+                                    <colgroup>
+                                        <col class="txn-col-sno">
+                                        <col class="txn-col-matric">
+                                        <col class="txn-col-name">
+                                        <col class="txn-col-email">
+                                        <col class="txn-col-phone">
+                                        <col class="txn-col-programme">
+                                        <col class="txn-col-category">
+                                        <col class="txn-col-amount">
+                                        <col class="txn-col-nysc">
+                                    </colgroup>
                                     <thead>
                                         <tr>
-                                            <th>S/No.</th>
+                                            <th class="txn-fit">S/No.</th>
                                             <th><a href="{{ $sortLink('matric_number') }}">Matriculation Number</a></th>
                                             <th><a href="{{ $sortLink('name') }}">Full Name</a></th>
-                                            <th><a href="{{ $sortLink('faculty') }}">Faculty</a></th>
-                                            <th><a href="{{ $sortLink('department') }}">Department</a></th>
+                                            <th><a href="{{ $sortLink('email') }}">Email</a></th>
+                                            <th><a href="{{ $sortLink('phone') }}">Phone Number</a></th>
                                             <th><a href="{{ $sortLink('programme') }}">Programme</a></th>
-                                            <th><a href="{{ $sortLink('category') }}">Category</a></th>
-                                            <th class="text-end"><a href="{{ $sortLink('amount_paid') }}">Amount Paid (₦)</a></th>
+                                            <th class="txn-fit"><a href="{{ $sortLink('category') }}">Category</a></th>
+                                            <th class="txn-num"><a href="{{ $sortLink('amount_paid') }}">Amount Paid (₦)</a></th>
                                             <th><a href="{{ $sortLink('nysc_status') }}">NYSC Onboarding Status</a></th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @forelse ($alumni as $row)
                                             <tr>
-                                                <td>{{ $alumni->firstItem() + $loop->index }}</td>
-                                                <td>{{ $row->matric_number }}</td>
-                                                <td>{{ $row->report_name ?: '—' }}</td>
-                                                <td>{{ $row->faculty ?: '—' }}</td>
-                                                <td>{{ $row->department ?: '—' }}</td>
-                                                <td>{{ $row->programme ?: '—' }}</td>
-                                                <td>{{ app(\App\Services\Alumni\DirectorLinkagesReportService::class)->categoryLabel($row->report_category_slug, $row->report_category_name) }}</td>
-                                                <td class="text-end">{{ number_format((float) $row->amount_paid, 2) }}</td>
-                                                <td>{{ (int) $row->nysc_completed === 1 ? 'Completed' : 'Pending' }}</td>
+                                                <td class="txn-fit">{{ $alumni->firstItem() + $loop->index }}</td>
+                                                <td class="txn-wrap"><div class="txn-ref">{{ $row->matric_number }}</div></td>
+                                                <td class="txn-wrap"><div class="txn-name">{{ $row->report_name ?: '—' }}</div></td>
+                                                <td class="txn-wrap"><div class="txn-ref">{{ $row->report_email ?: '—' }}</div></td>
+                                                <td class="txn-fit">{{ $row->phone_number ?: '—' }}</td>
+                                                <td class="txn-wrap"><div class="txn-fee">{{ $row->programme ?: '—' }}</div></td>
+                                                <td class="txn-fit">{{ app(\App\Services\Alumni\DirectorLinkagesReportService::class)->categoryLabel($row->report_category_slug, $row->report_category_name) }}</td>
+                                                <td class="txn-num">{{ number_format((float) $row->amount_paid, 2) }}</td>
+                                                <td class="txn-fit">{{ (int) $row->nysc_completed === 1 ? 'Completed' : 'Pending' }}</td>
                                             </tr>
                                         @empty
                                             <tr>
@@ -168,4 +179,72 @@
             </div>
         </div>
     </div>
+
+    {{-- Ledger table. Same fixed layout and wrapping as the admin transactions list. --}}
+    <style>
+        .admin-data-table.txn-page .middle-sidebar-left {
+            max-width: none;
+            width: 100%;
+        }
+
+        .admin-data-table.txn-page .adt-table-wrap {
+            overflow-x: visible;
+        }
+
+        .admin-data-table.txn-page .txn-table {
+            table-layout: fixed;
+            width: 100%;
+        }
+
+        .admin-data-table.txn-page .txn-col-sno { width: 6%; }
+        .admin-data-table.txn-page .txn-col-matric { width: 13%; }
+        .admin-data-table.txn-page .txn-col-name { width: 13%; }
+        .admin-data-table.txn-page .txn-col-email { width: 16%; }
+        .admin-data-table.txn-page .txn-col-phone { width: 11%; }
+        .admin-data-table.txn-page .txn-col-programme { width: 14%; }
+        .admin-data-table.txn-page .txn-col-category { width: 9%; }
+        .admin-data-table.txn-page .txn-col-amount { width: 10%; }
+        .admin-data-table.txn-page .txn-col-nysc { width: 8%; }
+
+        .admin-data-table.txn-page .txn-table th,
+        .admin-data-table.txn-page .txn-table td {
+            padding: 0.75rem 0.65rem;
+            vertical-align: top;
+        }
+
+        .admin-data-table.txn-page .txn-table th {
+            white-space: normal;
+        }
+
+        .admin-data-table.txn-page .txn-wrap {
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        .admin-data-table.txn-page .txn-ref,
+        .admin-data-table.txn-page .txn-name,
+        .admin-data-table.txn-page .txn-fee {
+            font-weight: 600;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        .admin-data-table.txn-page .txn-num,
+        .admin-data-table.txn-page .txn-fit {
+            white-space: nowrap;
+            overflow-wrap: normal;
+            word-break: normal;
+        }
+
+        .admin-data-table.txn-page .txn-num {
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+
+        .admin-data-table.txn-page .txn-table th.txn-num {
+            text-align: right;
+        }
+    </style>
 </x-layouts.director-linkages>
