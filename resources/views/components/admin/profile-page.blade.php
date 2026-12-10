@@ -20,7 +20,9 @@
                             ? route('academic-affairs.home')
                             : (auth()->user()?->hasRole('accountant-linkages')
                                 ? route('accountant-linkages.payments')
-                                : url('/'))))))
+                                : (auth()->user()?->hasRole('director-linkages')
+                                    ? route('director-linkages.reports')
+                                    : url('/')))))))
     );
 @endphp
 

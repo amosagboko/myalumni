@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\AlumniDuesService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use App\Services\AlumniDuesService;
+use Illuminate\Support\Facades\DB;
 
 class Alumni extends Model
 {
@@ -89,6 +91,37 @@ class Alumni extends Model
         }
 
         return $this->nyscOnboardingLog?->actor?->name ?: '—';
+    }
+
+    /**
+     * Onboarded for NYSC: the flag is set and the latest student-affairs log
+     * was recorded as onboarded by someone who still has that role.
+     */
+    public function scopeNyscOnboarded(Builder $query): Builder
+    {
+        $latestLog = DB::table('clearance_logs')
+            ->select('alumni_id', DB::raw('MAX(id) as latest_id'))
+            ->where('division', 'student_affairs')
+            ->groupBy('alumni_id');
+
+        return $query
+            ->where($query->getModel()->getTable().'.student_affairs_cleared', true)
+            ->whereExists(function ($exists) use ($latestLog, $query) {
+                $exists->selectRaw('1')
+                    ->from('clearance_logs as logs')
+                    ->joinSub($latestLog, 'latest_logs', function ($join) {
+                        $join->on('logs.id', '=', 'latest_logs.latest_id')
+                            ->on('logs.alumni_id', '=', 'latest_logs.alumni_id');
+                    })
+                    ->join('model_has_roles', function ($join) {
+                        $join->on('model_has_roles.model_id', '=', 'logs.actor_user_id')
+                            ->where('model_has_roles.model_type', User::class);
+                    })
+                    ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                    ->whereColumn('logs.alumni_id', $query->getModel()->getQualifiedKeyName())
+                    ->where('logs.new_value', true)
+                    ->where('roles.name', 'student-affairs');
+            });
     }
 
     public function isEligibleForNyscOnboarding(): bool

@@ -126,6 +126,8 @@ class AlumniMemberAccessService
             'academic-affairs/*',
             'accountant-linkages',
             'accountant-linkages/*',
+            'director-linkages',
+            'director-linkages/*',
             'agent',
             'agent/*',
         );

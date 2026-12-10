@@ -71,6 +71,12 @@ class ProfileController extends Controller
             ]);
         }
 
+        if ($user->hasRole('director-linkages')) {
+            return view('profile.director-linkages-edit', [
+                'user' => $user,
+            ]);
+        }
+
         if ($user->usesAlumniProfileLayout()) {
             return view('profile.alumni-edit', [
                 'user' => $user,

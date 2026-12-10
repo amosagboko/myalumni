@@ -323,6 +323,13 @@ Route::middleware(['auth', 'role:accountant-linkages'])->prefix('accountant-link
     Route::get('/payments/{alumni}', [\App\Http\Controllers\AccountantLinkages\PaymentStatusController::class, 'show'])->name('payments.show');
 });
 
+// Director Linkages: read-only compliance reports
+Route::middleware(['auth', 'role:director-linkages|administrator'])->prefix('director-linkages')->name('director-linkages.')->group(function () {
+    Route::get('/reports', [\App\Http\Controllers\DirectorLinkages\ReportController::class, 'index'])->name('reports');
+    Route::get('/reports/export/excel', [\App\Http\Controllers\DirectorLinkages\ReportController::class, 'excel'])->name('reports.export.excel');
+    Route::get('/reports/export/pdf', [\App\Http\Controllers\DirectorLinkages\ReportController::class, 'pdf'])->name('reports.export.pdf');
+});
+
 // Admin: Clearance Audit
 Route::middleware(['auth', 'role:administrator'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/nysc-onboarding', \App\Livewire\StudentAffairs\NyscOnboarding::class)->name('nysc-onboarding');

@@ -56,6 +56,8 @@ class PortalModeService
 
         'accountant-linkages',
 
+        'director-linkages',
+
         'alumni-agent',
 
     ];
@@ -379,6 +381,14 @@ class PortalModeService
         if ($user->hasRole('accountant-linkages')) {
 
             return 'accountant-linkages.payments';
+
+        }
+
+
+
+        if ($user->hasRole('director-linkages')) {
+
+            return 'director-linkages.reports';
 
         }
 

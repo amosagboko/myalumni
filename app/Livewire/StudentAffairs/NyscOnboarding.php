@@ -5,9 +5,7 @@ namespace App\Livewire\StudentAffairs;
 use App\Exports\NyscOnboardingExport;
 use App\Models\Alumni;
 use App\Models\ClearanceLog;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
@@ -149,29 +147,7 @@ class NyscOnboarding extends Component
 
     protected function onboardedQuery(): Builder
     {
-        $latestLog = DB::table('clearance_logs')
-            ->select('alumni_id', DB::raw('MAX(id) as latest_id'))
-            ->where('division', 'student_affairs')
-            ->groupBy('alumni_id');
-
-        return Alumni::query()
-            ->where('student_affairs_cleared', true)
-            ->whereExists(function ($query) use ($latestLog) {
-                $query->selectRaw('1')
-                    ->from('clearance_logs as logs')
-                    ->joinSub($latestLog, 'latest_logs', function ($join) {
-                        $join->on('logs.id', '=', 'latest_logs.latest_id')
-                            ->on('logs.alumni_id', '=', 'latest_logs.alumni_id');
-                    })
-                    ->join('model_has_roles', function ($join) {
-                        $join->on('model_has_roles.model_id', '=', 'logs.actor_user_id')
-                            ->where('model_has_roles.model_type', User::class);
-                    })
-                    ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-                    ->whereColumn('logs.alumni_id', 'alumni.id')
-                    ->where('logs.new_value', true)
-                    ->where('roles.name', 'student-affairs');
-            });
+        return Alumni::query()->nyscOnboarded();
     }
 
     /**
