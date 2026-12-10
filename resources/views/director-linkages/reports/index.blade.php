@@ -1,4 +1,4 @@
-<x-layouts.director-linkages title="Reports | Director Linkages">
+<x-layouts.director-linkages title="Dashboard | Director Linkages">
     <x-admin.surface-styles />
     <x-admin.data-table-styles />
 
@@ -28,7 +28,7 @@
                     <div class="col-12">
                         <div class="ads-page-header d-flex justify-content-between align-items-start gap-3 flex-wrap">
                             <div>
-                                <h1 class="ads-page-title">Reports</h1>
+                                <h1 class="ads-page-title">Dashboard</h1>
                                 <p class="ads-page-subtitle mb-0">Graduation years from 2026. {{ $reportLabel }}.</p>
                             </div>
                             <div class="d-flex gap-2">

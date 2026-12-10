@@ -49,7 +49,8 @@ class ReportTest extends TestCase
         $this->actingAs($this->director())
             ->get(route('director-linkages.reports'))
             ->assertOk()
-            ->assertSee('Reports')
+            ->assertSee('Dashboard')
+            ->assertSee('Report')
             ->assertSee('Export to PDF')
             ->assertSee('Export to Excel');
 
@@ -60,6 +61,72 @@ class ReportTest extends TestCase
         $administrator = User::factory()->create();
         $administrator->assignRole('administrator');
         $this->actingAs($administrator)->get(route('director-linkages.reports'))->assertOk();
+    }
+
+    public function test_director_report_lists_nysc_status_and_exports_the_full_list(): void
+    {
+        $alumni = User::factory()->create();
+        $alumni->assignRole('alumni');
+        $this->actingAs($alumni)->get(route('director-linkages.report'))->assertForbidden();
+        $this->actingAs($alumni)->get(route('director-linkages.report.export.excel'))->assertForbidden();
+        $this->actingAs($alumni)->get(route('director-linkages.report.export.pdf'))->assertForbidden();
+
+        [$flagged] = $this->portalAlumni('DL-ROSTER-FLAG', 2037);
+        $flagged->update([
+            'student_affairs_cleared' => true,
+            'phone_number' => '08030001111',
+        ]);
+
+        [$onboarded] = $this->portalAlumni('DL-ROSTER-DONE', 2037);
+        $onboarded->update(['phone_number' => '08030002222']);
+        $officer = User::factory()->create();
+        $officer->assignRole('student-affairs');
+        ClearanceLog::recordStudentAffairs($onboarded, $officer, true, 'NYSC onboarding');
+
+        $this->actingAs($this->director())
+            ->get(route('director-linkages.report', ['search' => 'DL-ROSTER']))
+            ->assertOk()
+            ->assertSee('Matric')
+            ->assertSee('GSM')
+            ->assertSee('Export to PDF')
+            ->assertSee('Export to Excel')
+            ->assertSee('DL-ROSTER-DONE')
+            ->assertSee('DL-ROSTER-FLAG')
+            ->assertSee('08030002222')
+            ->assertSee('Completed')
+            ->assertSee('Pending');
+
+        $this->actingAs($this->director())
+            ->get(route('director-linkages.report', [
+                'status' => 'completed',
+                'search' => 'DL-ROSTER',
+            ]))
+            ->assertOk()
+            ->assertSee('DL-ROSTER-DONE')
+            ->assertDontSee('DL-ROSTER-FLAG');
+
+        $response = $this->actingAs($this->director())
+            ->get(route('director-linkages.report.export.excel', [
+                'search' => 'DL-ROSTER',
+                'page' => 2,
+            ]));
+
+        $response->assertOk();
+        $this->assertInstanceOf(BinaryFileResponse::class, $response->baseResponse);
+        $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $body = collect($sheet->toArray(null, true, true, true))->skip(6);
+        $this->assertTrue($body->contains(fn ($row) => ($row['A'] ?? null) === 'DL-ROSTER-DONE' && ($row['E'] ?? null) === 'Completed'));
+        $this->assertTrue($body->contains(fn ($row) => ($row['A'] ?? null) === 'DL-ROSTER-FLAG' && ($row['E'] ?? null) === 'Pending'));
+
+        $pdf = $this->actingAs($this->director())
+            ->get(route('director-linkages.report.export.pdf', [
+                'search' => 'DL-ROSTER-DONE',
+                'page' => 2,
+            ]));
+
+        $pdf->assertOk();
+        $this->assertSame('application/pdf', $pdf->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 
     public function test_reports_stay_within_2026_even_when_the_url_asks_for_an_earlier_year(): void

@@ -46,9 +46,15 @@
                     <div class="nav-wrap bg-white bg-transparent-card rounded-3 shadow-sm ps-3 pe-3 pt-0 pb-3 mb-2 mt-2">
                         <ul class="mb-1 pt-0">
                             <li class="nav-item">
-                                <a href="{{ route('director-linkages.reports') }}" class="nav-content-bttn open-font {{ request()->routeIs('director-linkages.reports*') ? 'active' : '' }}">
+                                <a href="{{ route('director-linkages.reports') }}" class="nav-content-bttn open-font {{ request()->routeIs('director-linkages.reports') || request()->routeIs('director-linkages.reports.export.*') ? 'active' : '' }}">
                                     <i data-feather="bar-chart-2" class="btn-round-md me-3" style="width: 16px; height: 16px;"></i>
-                                    <span>Reports</span>
+                                    <span>Dashboard</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('director-linkages.report') }}" class="nav-content-bttn open-font {{ request()->routeIs('director-linkages.report') || request()->routeIs('director-linkages.report.export.*') ? 'active' : '' }}">
+                                    <i data-feather="clipboard" class="btn-round-md me-3" style="width: 16px; height: 16px;"></i>
+                                    <span>Report</span>
                                 </a>
                             </li>
                         </ul>

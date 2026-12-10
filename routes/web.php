@@ -328,6 +328,9 @@ Route::middleware(['auth', 'role:director-linkages|administrator'])->prefix('dir
     Route::get('/reports', [\App\Http\Controllers\DirectorLinkages\ReportController::class, 'index'])->name('reports');
     Route::get('/reports/export/excel', [\App\Http\Controllers\DirectorLinkages\ReportController::class, 'excel'])->name('reports.export.excel');
     Route::get('/reports/export/pdf', [\App\Http\Controllers\DirectorLinkages\ReportController::class, 'pdf'])->name('reports.export.pdf');
+    Route::get('/report/export/excel', [\App\Http\Controllers\DirectorLinkages\NyscReportController::class, 'excel'])->name('report.export.excel');
+    Route::get('/report/export/pdf', [\App\Http\Controllers\DirectorLinkages\NyscReportController::class, 'pdf'])->name('report.export.pdf');
+    Route::get('/report', [\App\Http\Controllers\DirectorLinkages\NyscReportController::class, 'index'])->name('report');
 });
 
 // Admin: Clearance Audit
