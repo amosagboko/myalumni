@@ -13,30 +13,66 @@
                                 <h1 class="ads-page-title">Transactions</h1>
                                 <p class="ads-page-subtitle">Review payment activity, filter by status or fee type, and manage pending transactions.</p>
                             </div>
-                            <a href="{{ route('admin.transactions.export', request()->query()) }}" class="btn btn-sm ads-btn-primary">
-                                <i data-feather="download" style="width: 14px; height: 14px;"></i>
-                                Export
-                            </a>
+                            @if (! empty($associationFilter))
+                                <a href="{{ route('admin.transactions.association-registration.export', request()->query()) }}" class="btn btn-sm ads-btn-primary">
+                                    <i data-feather="download" style="width: 14px; height: 14px;"></i>
+                                    Export to Excel
+                                </a>
+                            @else
+                                <a href="{{ route('admin.transactions.export', request()->query()) }}" class="btn btn-sm ads-btn-primary">
+                                    <i data-feather="download" style="width: 14px; height: 14px;"></i>
+                                    Export
+                                </a>
+                            @endif
                         </div>
 
-                        <div class="ads-stats">
-                            <div class="ads-stat">
-                                <span class="ads-stat-label">Total</span>
-                                <span class="ads-stat-value">{{ number_format($stats['total']) }}</span>
+                        @if (! empty($associationFilter))
+                            <div class="ads-stats">
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Successful payments</span>
+                                    <span class="ads-stat-value">{{ number_format($associationSummary['total']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">₦5,000 payments</span>
+                                    <span class="ads-stat-value">{{ number_format($associationSummary['count_5000']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">₦6,000 payments</span>
+                                    <span class="ads-stat-value">{{ number_format($associationSummary['count_6000']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">₦5,000 collected</span>
+                                    <span class="ads-stat-value">₦{{ number_format($associationSummary['amount_5000'], 2) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">₦6,000 collected</span>
+                                    <span class="ads-stat-value">₦{{ number_format($associationSummary['amount_6000'], 2) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Grand total</span>
+                                    <span class="ads-stat-value">₦{{ number_format($associationSummary['grand_total'], 2) }}</span>
+                                </div>
                             </div>
-                            <div class="ads-stat">
-                                <span class="ads-stat-label">Paid</span>
-                                <span class="ads-stat-value">{{ number_format($stats['paid']) }}</span>
+                        @else
+                            <div class="ads-stats">
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Total</span>
+                                    <span class="ads-stat-value">{{ number_format($stats['total']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Paid</span>
+                                    <span class="ads-stat-value">{{ number_format($stats['paid']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Pending</span>
+                                    <span class="ads-stat-value">{{ number_format($stats['pending']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Failed</span>
+                                    <span class="ads-stat-value">{{ number_format($stats['failed']) }}</span>
+                                </div>
                             </div>
-                            <div class="ads-stat">
-                                <span class="ads-stat-label">Pending</span>
-                                <span class="ads-stat-value">{{ number_format($stats['pending']) }}</span>
-                            </div>
-                            <div class="ads-stat">
-                                <span class="ads-stat-label">Failed</span>
-                                <span class="ads-stat-value">{{ number_format($stats['failed']) }}</span>
-                            </div>
-                        </div>
+                        @endif
 
                         <div class="adt-panel">
                             @if (session('success'))
@@ -75,6 +111,15 @@
                                             <option value="{{ $feeType->id }}" @selected(request('fee_type') == $feeType->id)>{{ $feeType->name }}</option>
                                         @endforeach
                                     </select>
+                                    <select name="association_registration" class="form-select form-select-sm adt-select" aria-label="Alumni Association Registration">
+                                        <option value="">Alumni Association Registration</option>
+                                        <option value="5000" @selected(($associationFilter ?? null) === '5000')>₦5,000 Payments</option>
+                                        <option value="6000" @selected(($associationFilter ?? null) === '6000')>₦6,000 Payments</option>
+                                        <option value="combined" @selected(($associationFilter ?? null) === 'combined')>Combined Payments (₦5,000 &amp; ₦6,000)</option>
+                                    </select>
+                                    @if (! empty($associationFilter))
+                                        <a href="{{ route('admin.transactions.index', request()->except(['association_registration', 'page'])) }}" class="btn btn-sm btn-outline-secondary">Reset Filter</a>
+                                    @endif
                                     <input
                                         type="date"
                                         name="date_from"
@@ -92,13 +137,84 @@
                                             class="btn btn-sm txn-due-filter @if (request('status') === 'pending' && (string) request('fee_type') === (string) $annualDueFeeTypeId && (string) request('graduation_year') === '2026') is-active @endif"
                                         >Pending ₦2,000 dues</a>
                                     @endif
-                                    @if (request()->hasAny(['search', 'status', 'fee_type', 'date_from', 'graduation_year']))
+                                    @if (request()->hasAny(['search', 'status', 'fee_type', 'date_from', 'graduation_year', 'association_registration']))
                                         <a href="{{ route('admin.transactions.index') }}" class="btn btn-sm btn-outline-secondary">Clear</a>
                                     @endif
                                 </form>
                             </div>
 
-                            @if ($transactions->count() > 0)
+                            @if (! empty($associationFilter))
+                                @if ($transactions->count() > 0)
+                                    <div class="adt-table-wrap">
+                                        <table class="adt-table txn-table txn-assoc-table">
+                                            <colgroup>
+                                                <col class="txn-assoc-sno">
+                                                <col class="txn-assoc-matric">
+                                                <col class="txn-assoc-name">
+                                                <col class="txn-assoc-faculty">
+                                                <col class="txn-assoc-department">
+                                                <col class="txn-assoc-programme">
+                                                <col class="txn-assoc-title">
+                                                <col class="txn-assoc-amount">
+                                                <col class="txn-assoc-ref">
+                                                <col class="txn-assoc-status">
+                                                <col class="txn-assoc-date">
+                                            </colgroup>
+                                            <thead>
+                                                <tr>
+                                                    <th>S/No.</th>
+                                                    <th>Matriculation Number</th>
+                                                    <th>Full Name</th>
+                                                    <th>Faculty</th>
+                                                    <th>Department</th>
+                                                    <th>Programme</th>
+                                                    <th>Payment Title</th>
+                                                    <th class="txn-num">Amount Paid</th>
+                                                    <th>Transaction Reference</th>
+                                                    <th>Payment Status</th>
+                                                    <th>Payment Date and Time</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach ($transactions as $row)
+                                                    <tr>
+                                                        <td class="txn-fit">{{ $transactions->firstItem() + $loop->index }}</td>
+                                                        <td class="txn-wrap"><div class="txn-ref">{{ $row->matric_number }}</div></td>
+                                                        <td class="txn-wrap"><div class="txn-name">{{ $row->full_name ?: '—' }}</div></td>
+                                                        <td class="txn-wrap">{{ $row->faculty ?: '—' }}</td>
+                                                        <td class="txn-wrap">{{ $row->department ?: '—' }}</td>
+                                                        <td class="txn-wrap">{{ $row->programme ?: '—' }}</td>
+                                                        <td class="txn-wrap">Alumni Association Registration</td>
+                                                        <td class="txn-num">₦{{ number_format((float) $row->amount, 2) }}</td>
+                                                        <td class="txn-wrap"><div class="txn-ref">{{ $row->payment_reference }}</div></td>
+                                                        <td class="txn-fit">Paid</td>
+                                                        <td class="txn-wrap">{{ $row->paid_at ? \Illuminate\Support\Carbon::parse($row->paid_at)->format('M j, Y H:i:s') : '—' }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    @if ($transactions->hasPages())
+                                        <div class="adt-footer">
+                                            <span class="adt-footer-count">
+                                                {{ $transactions->firstItem() }}–{{ $transactions->lastItem() }} of {{ $transactions->total() }}
+                                            </span>
+                                            <div class="adt-pagination">
+                                                {{ $transactions->links('pagination::bootstrap-5') }}
+                                            </div>
+                                        </div>
+                                    @endif
+                                @else
+                                    <div class="adt-empty">
+                                        <div class="adt-empty-icon">
+                                            <i data-feather="credit-card" style="width: 28px; height: 28px;"></i>
+                                        </div>
+                                        <h3 class="adt-empty-title">No Alumni Association Registration payments found</h3>
+                                        <p class="adt-empty-text">No successful ₦5,000 or ₦6,000 payments match this filter.</p>
+                                    </div>
+                                @endif
+                            @elseif ($transactions->count() > 0)
                                 <div class="adt-table-wrap">
                                     <table class="adt-table txn-table">
                                         <colgroup>
@@ -276,6 +392,22 @@
         .txn-page .txn-col-status { width: 10%; }
         .txn-page .txn-col-date { width: 10%; }
         .txn-page .txn-col-actions { width: 18%; }
+
+        .txn-page .txn-assoc-sno { width: 5%; }
+        .txn-page .txn-assoc-matric { width: 11%; }
+        .txn-page .txn-assoc-name { width: 12%; }
+        .txn-page .txn-assoc-faculty { width: 9%; }
+        .txn-page .txn-assoc-department { width: 9%; }
+        .txn-page .txn-assoc-programme { width: 10%; }
+        .txn-page .txn-assoc-title { width: 9%; }
+        .txn-page .txn-assoc-amount { width: 8%; }
+        .txn-page .txn-assoc-ref { width: 10%; }
+        .txn-page .txn-assoc-status { width: 6%; }
+        .txn-page .txn-assoc-date { width: 11%; }
+
+        .txn-page .txn-assoc-table th {
+            white-space: normal;
+        }
 
         .txn-page .txn-table th,
         .txn-page .txn-table td {

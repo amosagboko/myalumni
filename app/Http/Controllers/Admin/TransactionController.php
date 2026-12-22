@@ -2,24 +2,33 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\AlumniAssociationRegistrationExport;
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use App\Models\FeeType;
+use App\Services\Alumni\AlumniAssociationRegistrationReport;
 use App\Services\AlumniDuesService;
 use App\Services\PaymentReconciliationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Maatwebsite\Excel\Facades\Excel;
 
 class TransactionController extends Controller
 {
     public function __construct(
         protected AlumniDuesService $dues,
         protected PaymentReconciliationService $reconciliation,
+        protected AlumniAssociationRegistrationReport $associationReport,
     ) {
     }
     public function index(Request $request)
     {
+        $associationFilter = $this->associationReport->selected($request);
+        if ($associationFilter !== null) {
+            return $this->associationIndex($request, $associationFilter);
+        }
+
         $query = Transaction::with(['alumni.user', 'feeTemplate.feeType', 'feeTemplate.category', 'items.feeType', 'paymentStructure']);
 
         // Apply search filter
@@ -98,6 +107,51 @@ class TransactionController extends Controller
         $annualDueFeeTypeId = FeeType::query()->where('code', FeeType::ANNUAL_DUE_CODE)->value('id');
 
         return view('admin.transactions.index', compact('transactions', 'stats', 'feeTypes', 'annualDueFeeTypeId'));
+    }
+
+    public function exportAssociation(Request $request)
+    {
+        $associationFilter = $this->associationReport->selected($request);
+        if ($associationFilter === null) {
+            return redirect()->route('admin.transactions.index');
+        }
+
+        $query = $this->associationReport->query($request);
+        $summary = $this->associationReport->summary($query);
+        $generatedAt = now();
+
+        return Excel::download(
+            new AlumniAssociationRegistrationExport(
+                $query->get(),
+                $this->associationReport->label($associationFilter),
+                $summary,
+                $generatedAt,
+            ),
+            $this->associationReport->filename($associationFilter),
+        );
+    }
+
+    private function associationIndex(Request $request, string $associationFilter)
+    {
+        $query = $this->associationReport->query($request);
+        $associationSummary = $this->associationReport->summary($query);
+        $associationRows = $query->paginate(20)->withQueryString();
+        $feeTypes = FeeType::where('is_active', true)->get();
+        $annualDueFeeTypeId = FeeType::query()->where('code', FeeType::ANNUAL_DUE_CODE)->value('id');
+
+        return view('admin.transactions.index', [
+            'transactions' => $associationRows,
+            'stats' => [
+                'total' => 0,
+                'paid' => 0,
+                'pending' => 0,
+                'failed' => 0,
+            ],
+            'feeTypes' => $feeTypes,
+            'annualDueFeeTypeId' => $annualDueFeeTypeId,
+            'associationFilter' => $associationFilter,
+            'associationSummary' => $associationSummary,
+        ]);
     }
 
     public function show(Transaction $transaction)

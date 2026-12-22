@@ -83,6 +83,7 @@ Route::middleware(['auth', 'role:administrator'])->prefix('admin')->name('admin.
     // Transaction Management
     Route::get('transactions', [\App\Http\Controllers\Admin\TransactionController::class, 'index'])->name('transactions.index');
     Route::get('transactions/export', [\App\Http\Controllers\Admin\TransactionController::class, 'export'])->name('transactions.export');
+    Route::get('transactions/association-registration/export', [\App\Http\Controllers\Admin\TransactionController::class, 'exportAssociation'])->name('transactions.association-registration.export');
     Route::get('skipped-payments', [\App\Http\Controllers\Admin\SkippedPaymentController::class, 'index'])->name('skipped-payments.index');
     Route::get('skipped-payments/export', [\App\Http\Controllers\Admin\SkippedPaymentController::class, 'export'])->name('skipped-payments.export');
     Route::get('transactions/{transaction}', [\App\Http\Controllers\Admin\TransactionController::class, 'show'])->name('transactions.show');
