@@ -13,7 +13,7 @@
                                 <h1 class="ads-page-title">Transactions</h1>
                                 <p class="ads-page-subtitle">Review payment activity, filter by status or fee type, and manage pending transactions.</p>
                             </div>
-                            @if (! empty($associationFilter))
+                            @if (! empty($associationFilter) || ! empty($technologyFilter))
                                 <a href="{{ route('admin.transactions.association-registration.export', request()->query()) }}" class="btn btn-sm ads-btn-primary">
                                     <i data-feather="download" style="width: 14px; height: 14px;"></i>
                                     Export to Excel
@@ -26,7 +26,34 @@
                             @endif
                         </div>
 
-                        @if (! empty($associationFilter))
+                        @if (! empty($technologyFilter))
+                            <div class="ads-stats">
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Successful payments</span>
+                                    <span class="ads-stat-value">{{ number_format($technologySummary['total']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Part-time payments</span>
+                                    <span class="ads-stat-value">{{ number_format($technologySummary['count_part_time']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Full-time payments</span>
+                                    <span class="ads-stat-value">{{ number_format($technologySummary['count_full_time']) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Part-time collected</span>
+                                    <span class="ads-stat-value">₦{{ number_format($technologySummary['amount_part_time'], 2) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Full-time collected</span>
+                                    <span class="ads-stat-value">₦{{ number_format($technologySummary['amount_full_time'], 2) }}</span>
+                                </div>
+                                <div class="ads-stat">
+                                    <span class="ads-stat-label">Grand total</span>
+                                    <span class="ads-stat-value">₦{{ number_format($technologySummary['grand_total'], 2) }}</span>
+                                </div>
+                            </div>
+                        @elseif (! empty($associationFilter))
                             <div class="ads-stats">
                                 <div class="ads-stat">
                                     <span class="ads-stat-label">Successful payments</span>
@@ -116,8 +143,11 @@
                                         <option value="5000" @selected(($associationFilter ?? null) === '5000')>₦5,000 Payments</option>
                                         <option value="6000" @selected(($associationFilter ?? null) === '6000')>₦6,000 Payments</option>
                                         <option value="combined" @selected(($associationFilter ?? null) === 'combined')>Combined Payments (₦5,000 &amp; ₦6,000)</option>
+                                        <option value="tech_part_time" @selected(($technologyFilter ?? null) === 'tech_part_time')>Technology Implementation Fee – Part-time</option>
+                                        <option value="tech_full_time" @selected(($technologyFilter ?? null) === 'tech_full_time')>Technology Implementation Fee – Full-time</option>
+                                        <option value="tech_combined" @selected(($technologyFilter ?? null) === 'tech_combined')>Technology Implementation Fee – Combined</option>
                                     </select>
-                                    @if (! empty($associationFilter))
+                                    @if (! empty($associationFilter) || ! empty($technologyFilter))
                                         <a href="{{ route('admin.transactions.index', request()->except(['association_registration', 'page'])) }}" class="btn btn-sm btn-outline-secondary">Reset Filter</a>
                                     @endif
                                     <input
@@ -143,7 +173,114 @@
                                 </form>
                             </div>
 
-                            @if (! empty($associationFilter))
+                            @if (! empty($technologyFilter))
+                                @if ($transactions->count() > 0)
+                                    <div class="adt-table-wrap">
+                                        <table class="adt-table txn-table txn-tech-table">
+                                            <colgroup>
+                                                <col class="txn-tech-sno">
+                                                <col class="txn-tech-matric">
+                                                <col class="txn-tech-name">
+                                                <col class="txn-tech-faculty">
+                                                <col class="txn-tech-department">
+                                                <col class="txn-tech-programme">
+                                                <col class="txn-tech-category">
+                                                <col class="txn-tech-title">
+                                                <col class="txn-tech-amount">
+                                                <col class="txn-tech-ref">
+                                                <col class="txn-tech-status">
+                                                <col class="txn-tech-date">
+                                            </colgroup>
+                                            <thead>
+                                                <tr>
+                                                    <th>S/No.</th>
+                                                    <th>Matriculation Number</th>
+                                                    <th>Full Name</th>
+                                                    <th>Faculty</th>
+                                                    <th>Department</th>
+                                                    <th>Programme</th>
+                                                    <th>Category</th>
+                                                    <th>Payment Title</th>
+                                                    <th class="txn-num">Amount Paid</th>
+                                                    <th>Transaction Reference</th>
+                                                    <th>Payment Status</th>
+                                                    <th>Payment Date and Time</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach ($transactions as $row)
+                                                    <tr>
+                                                        <td class="txn-fit">{{ $transactions->firstItem() + $loop->index }}</td>
+                                                        <td class="txn-wrap"><div class="txn-ref">{{ $row->matric_number }}</div></td>
+                                                        <td class="txn-wrap"><div class="txn-name">{{ $row->full_name ?: '—' }}</div></td>
+                                                        <td class="txn-wrap">{{ $row->faculty ?: '—' }}</td>
+                                                        <td class="txn-wrap">{{ $row->department ?: '—' }}</td>
+                                                        <td class="txn-wrap">{{ $row->programme ?: '—' }}</td>
+                                                        <td class="txn-fit">{{ $row->category_slug === 'undergraduate-part-time' ? 'Part-time' : 'Full-time' }}</td>
+                                                        <td class="txn-wrap">{{ $row->payment_title }}</td>
+                                                        <td class="txn-num">₦{{ number_format((float) $row->amount, 2) }}</td>
+                                                        <td class="txn-wrap"><div class="txn-ref">{{ $row->payment_reference }}</div></td>
+                                                        <td class="txn-fit">Paid</td>
+                                                        <td class="txn-wrap">{{ $row->paid_at ? \Illuminate\Support\Carbon::parse($row->paid_at)->format('M j, Y H:i:s') : '—' }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    @if ($transactions->hasPages())
+                                        <div class="adt-footer">
+                                            <span class="adt-footer-count">
+                                                {{ $transactions->firstItem() }}–{{ $transactions->lastItem() }} of {{ $transactions->total() }}
+                                            </span>
+                                            <div class="adt-pagination">
+                                                {{ $transactions->links('pagination::bootstrap-5') }}
+                                            </div>
+                                        </div>
+                                    @endif
+                                @else
+                                    <div class="adt-empty">
+                                        <div class="adt-empty-icon">
+                                            <i data-feather="credit-card" style="width: 28px; height: 28px;"></i>
+                                        </div>
+                                        <h3 class="adt-empty-title">No Technology Implementation fee payments found</h3>
+                                        <p class="adt-empty-text">No successful Part-time or Full-time payments match this filter.</p>
+                                    </div>
+                                @endif
+
+                                @if (($technologyExceptions ?? collect())->isNotEmpty())
+                                    <div class="p-3">
+                                        <h2 class="h6 mb-2">Unclassified payments</h2>
+                                        <p class="text-muted small mb-2">These successful payments are not classified as Part-time or Full-time.</p>
+                                        <div class="adt-table-wrap">
+                                            <table class="adt-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Matriculation Number</th>
+                                                        <th>Full Name</th>
+                                                        <th>Category</th>
+                                                        <th class="txn-num">Amount Paid</th>
+                                                        <th>Transaction Reference</th>
+                                                        <th>Payment Date and Time</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach ($technologyExceptions as $row)
+                                                        <tr>
+                                                            <td>{{ $row->matric_number }}</td>
+                                                            <td>{{ $row->full_name ?: '—' }}</td>
+                                                            <td>{{ $row->category_name ?: 'Missing category' }}</td>
+                                                            <td class="txn-num">₦{{ number_format((float) $row->amount, 2) }}</td>
+                                                            <td>{{ $row->payment_reference }}</td>
+                                                            <td>{{ $row->paid_at ? \Illuminate\Support\Carbon::parse($row->paid_at)->format('M j, Y H:i:s') : '—' }}</td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                @endif
+                            @elseif (! empty($associationFilter))
                                 @if ($transactions->count() > 0)
                                     <div class="adt-table-wrap">
                                         <table class="adt-table txn-table txn-assoc-table">
@@ -405,9 +542,23 @@
         .txn-page .txn-assoc-status { width: 6%; }
         .txn-page .txn-assoc-date { width: 11%; }
 
-        .txn-page .txn-assoc-table th {
+        .txn-page .txn-assoc-table th,
+        .txn-page .txn-tech-table th {
             white-space: normal;
         }
+
+        .txn-page .txn-tech-sno { width: 4%; }
+        .txn-page .txn-tech-matric { width: 10%; }
+        .txn-page .txn-tech-name { width: 11%; }
+        .txn-page .txn-tech-faculty { width: 8%; }
+        .txn-page .txn-tech-department { width: 8%; }
+        .txn-page .txn-tech-programme { width: 9%; }
+        .txn-page .txn-tech-category { width: 8%; }
+        .txn-page .txn-tech-title { width: 12%; }
+        .txn-page .txn-tech-amount { width: 8%; }
+        .txn-page .txn-tech-ref { width: 9%; }
+        .txn-page .txn-tech-status { width: 5%; }
+        .txn-page .txn-tech-date { width: 8%; }
 
         .txn-page .txn-table th,
         .txn-page .txn-table td {

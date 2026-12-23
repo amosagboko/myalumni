@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exports\AlumniAssociationRegistrationExport;
+use App\Exports\TechnologyImplementationFeeExport;
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use App\Models\FeeType;
 use App\Services\Alumni\AlumniAssociationRegistrationReport;
+use App\Services\Alumni\TechnologyImplementationFeeReport;
 use App\Services\AlumniDuesService;
 use App\Services\PaymentReconciliationService;
 use Illuminate\Http\Request;
@@ -20,10 +22,16 @@ class TransactionController extends Controller
         protected AlumniDuesService $dues,
         protected PaymentReconciliationService $reconciliation,
         protected AlumniAssociationRegistrationReport $associationReport,
+        protected TechnologyImplementationFeeReport $technologyReport,
     ) {
     }
     public function index(Request $request)
     {
+        $technologyFilter = $this->technologyReport->selected($request);
+        if ($technologyFilter !== null) {
+            return $this->technologyIndex($request, $technologyFilter);
+        }
+
         $associationFilter = $this->associationReport->selected($request);
         if ($associationFilter !== null) {
             return $this->associationIndex($request, $associationFilter);
@@ -111,6 +119,11 @@ class TransactionController extends Controller
 
     public function exportAssociation(Request $request)
     {
+        $technologyFilter = $this->technologyReport->selected($request);
+        if ($technologyFilter !== null) {
+            return $this->exportTechnology($request, $technologyFilter);
+        }
+
         $associationFilter = $this->associationReport->selected($request);
         if ($associationFilter === null) {
             return redirect()->route('admin.transactions.index');
@@ -129,6 +142,49 @@ class TransactionController extends Controller
             ),
             $this->associationReport->filename($associationFilter),
         );
+    }
+
+    private function exportTechnology(Request $request, string $technologyFilter)
+    {
+        $query = $this->technologyReport->query($request);
+        $summary = $this->technologyReport->summary($query);
+        $generatedAt = now();
+
+        return Excel::download(
+            new TechnologyImplementationFeeExport(
+                $query->get(),
+                $this->technologyReport->label($technologyFilter),
+                $summary,
+                $generatedAt,
+                $this->technologyReport->exceptions($request),
+                $this->technologyReport,
+            ),
+            $this->technologyReport->filename($technologyFilter),
+        );
+    }
+
+    private function technologyIndex(Request $request, string $technologyFilter)
+    {
+        $query = $this->technologyReport->query($request);
+        $technologySummary = $this->technologyReport->summary($query);
+        $technologyRows = $query->paginate(20)->withQueryString();
+        $feeTypes = FeeType::where('is_active', true)->get();
+        $annualDueFeeTypeId = FeeType::query()->where('code', FeeType::ANNUAL_DUE_CODE)->value('id');
+
+        return view('admin.transactions.index', [
+            'transactions' => $technologyRows,
+            'stats' => [
+                'total' => 0,
+                'paid' => 0,
+                'pending' => 0,
+                'failed' => 0,
+            ],
+            'feeTypes' => $feeTypes,
+            'annualDueFeeTypeId' => $annualDueFeeTypeId,
+            'technologyFilter' => $technologyFilter,
+            'technologySummary' => $technologySummary,
+            'technologyExceptions' => $this->technologyReport->exceptions($request),
+        ]);
     }
 
     private function associationIndex(Request $request, string $associationFilter)
